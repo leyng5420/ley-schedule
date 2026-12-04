@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="vi" data-mode="dark" data-grain="1">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0E1810">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="LEY DAY'S">
+  <title>LEY DAY'S</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" href="favicon-32.png" sizes="32x32">
+  <link rel="icon" href="icon-192.png" sizes="192x192">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-view="ngay">
+  <div id="bgLayer" aria-hidden="true"></div>
+  <div id="splash" class="splash" role="dialog" aria-label="Màn chào" tabindex="0" hidden></div>
+
+  <header class="top">
+    <div class="brandrow">
+      <p class="wordmark"><span class="bslot" id="brandMark"></span><span class="wtxt">LEY DAY'S</span></p>
+      <button id="healthBtn" class="iconbtn hbtn" aria-label="Sức khoẻ: nhật ký, bệnh và lời nhắc">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.6C1.6 7.8 3.6 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.4 0 5.4 3.3 4.3 6.4-1.8 5-9.3 9.6-9.3 9.6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M5.5 12h3l1.5-3 2.5 6 1.5-3h4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="menuBtn" class="iconbtn" aria-label="Tùy chọn khác">&#8943;</button>
+    </div>
+    <div class="titlerow">
+      <div>
+        <h1 id="title">Tháng</h1>
+        <p class="sub" id="sub"></p>
+      </div>
+      <div class="nav">
+        <button id="prev" class="iconbtn" aria-label="Trước">&#8249;</button>
+        <button id="today" class="pill">Hôm nay</button>
+        <button id="next" class="iconbtn" aria-label="Sau">&#8250;</button>
+      </div>
+    </div>
+    <div class="viewseg" id="viewSeg" role="group" aria-label="Chế độ xem"></div>
+    <div class="hours" aria-live="polite">
+      <p><span class="hnum" id="heroDone">0h</span><span class="hplan" id="heroPlan"></span></p>
+      <div class="htrack"><div class="hfill" id="heroFill"></div></div>
+    </div>
+  </header>
+
+  <nav class="strip" id="strip" aria-label="Các ngày trong tuần"></nav>
+  <div class="legend" id="chips" aria-label="Lọc lịch"></div>
+  <main id="board"></main>
+  <section class="summary" id="summary" aria-label="Tổng kết tuần"></section>
+
+  <div class="fabs">
+    <button id="eyeBtn" class="fab2" aria-label="Xem khung giờ trống">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>
+    </button>
+    <button id="fab" class="fab" aria-label="Thêm lịch hoặc việc cần làm">+</button>
+  </div>
+
+  <div id="miu" class="miu" hidden>
+    <div class="miu-bub" role="status" aria-live="polite">
+      <p id="miuText"></p>
+      <div id="miuActs" class="miu-acts" hidden></div>
+      <button id="miuShoo" hidden>Con mèo này cút đi</button>
+    </div>
+    <button id="miuCat" class="miu-cat" aria-label="Miu. Chạm để trả lời"></button>
+  </div>
+
+  <dialog id="dlg" class="sheet" aria-labelledby="dlgTitle"><div class="sheet-body" id="dlgBody"></div></dialog>
+
+  <dialog id="menu" class="sheet" aria-labelledby="menuTitle">
+    <div class="sheet-body">
+      <div class="grabber" aria-hidden="true"></div>
+      <div class="sh-head plain"><h2 id="menuTitle">Tùy chọn</h2><button class="close" data-mclose aria-label="Đóng">&times;</button></div>
+      <button class="menuitem" data-menu="health">Sức khoẻ<span>Nhật ký hằng ngày, bệnh đang theo dõi, lời nhắc uống thuốc và vận động</span></button>
+      <button class="menuitem" data-menu="calendars">Các lịch<span>Tạo lịch mới, đổi tên, đổi màu, kiểu tô và thứ tự ưu tiên</span></button>
+      <button class="menuitem" data-menu="theme">Giao diện<span>Chế độ sáng tối, chủ đề màu, hình nền, viền thẻ</span></button>
+      <button class="menuitem" data-menu="settings">Miu và cài đặt<span>Tên gọi, tần suất Miu, câu nhắc, câu chúc, khung giờ trống</span></button>
+      <button class="menuitem" data-menu="whatsnew">Có gì mới<span>Miu giới thiệu các bản cập nhật</span></button>
+      <button class="menuitem" data-menu="ics">Tải lịch .ics<span>8 tuần tới, nhắc trước 15 phút trên lịch điện thoại</span></button>
+      <button class="menuitem" data-menu="backup">Sao lưu dữ liệu<span>Lịch, tick, ghi chú, sức khoẻ, cài đặt và ảnh</span></button>
+      <button class="menuitem" data-menu="restore">Khôi phục từ file sao lưu<span>Dùng khi đổi điện thoại hoặc trình duyệt</span></button>
+      <button class="menuitem" data-menu="reseed">Nạp lại lịch gốc<span>Dùng khi bạn đã sửa file schedule.js trên GitHub</span></button>
+      <p class="fine" id="version"></p>
+    </div>
+  </dialog>
+
+  <dialog id="tour" class="sheet tour" aria-labelledby="tourTitle"><div class="sheet-body" id="tourBody"></div></dialog>
+
+  <dialog id="lb" class="lb" aria-label="Xem ảnh"><img id="lbImg" alt="Ảnh ghi chú"><span class="lbhint">Chạm để đóng</span></dialog>
+
+  <div class="ghost" id="ghost" aria-hidden="true"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <input type="file" id="restoreFile" accept="application/json,.json" hidden>
+  <input type="file" id="imgFile" accept="image/*" hidden>
+
+  <script src="schedule.js"></script>
+  <script src="changelog.js"></script>
+  <script src="brand.js"></script>
+  <script src="core.js"></script>
+  <script src="theme.js"></script>
+  <script src="weather.js"></script>
+  <script src="miu.js"></script>
+  <script src="health.js"></script>
+  <script src="remind.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
