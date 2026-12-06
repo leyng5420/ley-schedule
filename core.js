@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const B = window.Bino = window.Bino || {};
-  B.VERSION = '1.0';
+  B.VERSION = '1.2';
 
   /* ---------- Tiện ích ---------- */
   const DOW = { CN: 0, T2: 1, T3: 2, T4: 3, T5: 4, T6: 5, T7: 6 };

@@ -8,8 +8,20 @@
   const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const narrow = window.matchMedia && window.matchMedia('(max-width: 899px)').matches;
   const VIEWS = { buoi: 'Buổi', ngay: 'Ngày', tuan: 'Tuần', thang: 'Tháng', nam: 'Năm' };
-  const REPEATS = { none: 'Không lặp', daily: 'Hàng ngày', weekly: 'Hàng tuần', biweekly: '2 tuần một lần' };
+  const REPEATS = { none: 'Không lặp', daily: 'Hàng ngày', weekdays: 'T2 – T6', weekly: 'Hàng tuần', biweekly: '2 tuần một lần' };
   const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+  const WORKDAYS = [1, 2, 3, 4, 5];
+  const isWorkdays = days => Array.isArray(days) && days.length === 5 && WORKDAYS.every(d => days.includes(d));
+  // Kiểu lặp hiện trong form: lặp hàng tuần đúng T2–T6 thì hiện là "T2 – T6"
+  const repOf = sr => !sr || !sr.repeat ? 'none' : (sr.repeat.type === 'weekly' && isWorkdays(sr.repeat.days) ? 'weekdays' : sr.repeat.type);
+  function repText(sr) {
+    const r = repOf(sr);
+    if (r === 'none') return '';
+    if (r === 'dates') return 'lặp theo ngày cố định';
+    if (r === 'weekdays') return 'lặp T2 – T6';
+    if (r === 'weekly' || r === 'biweekly') return REPEATS[r].toLowerCase() + ' (' + WEEK_ORDER.filter(d => sr.repeat.days.includes(d)).map(d => DAY_SHORT[d]).join(', ') + ')';
+    return REPEATS[r].toLowerCase();
+  }
 
   let S;                        // B.state
   let view = 'ngay';
@@ -537,10 +549,10 @@
     if (!x) return;
     openId = id;
     const c = B.CAL[x.lich], d = parseDate(x.date), sr = findSeries(x.sid);
-    const rep = sr && sr.repeat ? sr.repeat.type : 'none';
+    const rep = repText(sr);
     let h = '<div class="sh-head" style="' + styleOf(x) + '"><span class="swatch"></span><div><h2 id="dlgTitle">' + (x.quanTrong ? '★ ' : '') + esc(x.ten) + '</h2>' +
       '<p>' + DAY_FULL[d.getDay()] + ', ' + short(x.date) + (x.allDay ? ', việc cần làm' : ', ' + hm(x.s) + ' – ' + hm(x.e)) + '</p>' +
-      '<p>' + esc(c.ten) + (rep !== 'none' ? ', ' + (rep === 'dates' ? 'lặp theo ngày cố định' : REPEATS[rep].toLowerCase()) : '') + '</p>' +
+      '<p>' + esc(c.ten) + (rep ? ', ' + rep : '') + '</p>' +
       (x.daDoi ? '<p>Lịch gốc: ' + dayShort(x.goc.date) + (x.allDay ? '' : ', ' + hm(x.goc.s) + ' – ' + hm(x.goc.e)) + '</p>' : '') +
       '</div><button class="close" data-act="close" aria-label="Đóng">&times;</button></div>';
     if (x.trung && x.trung.length) h += '<div class="warn">Trùng giờ với ' + x.trung.map(y => esc(y.ten) + ' ' + hm(y.s) + '–' + hm(y.e)).join(', ') + (x.thua ? '. Buổi này có ưu tiên thấp hơn.' : '.') + '</div>';
@@ -655,7 +667,7 @@
     const en = formCtx.e != null ? Math.min(formCtx.e, st + 1) : st + 1;
     const f = sr ? {
       kind: sr.kind, ten: sr.ten, lich: sr.lich, date: sr.date, tu: sr.tu || hm(st), den: sr.den || hm(en),
-      rep: sr.repeat ? sr.repeat.type : 'none', days: (sr.repeat && sr.repeat.days) || [parseDate(sr.date).getDay()], until: sr.until || '',
+      rep: repOf(sr), days: (sr.repeat && sr.repeat.days) || [parseDate(sr.date).getDay()], until: sr.until || '',
       tuyChon: !!sr.tuyChon, quanTrong: !!sr.quanTrong, mau: sr.mau || ''
     } : {
       kind: formCtx.kind || 'event', ten: '', lich: (B.CAL.viec ? 'viec' : S.data.calendars[0].id), date: ds, tu: hm(st), den: hm(Math.min(24, en)),
@@ -703,6 +715,7 @@
       }
       if (f.rep !== 'none') h += '<label>Kết thúc vào ngày (để trống nếu lặp mãi)<input type="date" id="aUntil" value="' + esc(f.until) + '"></label>';
     }
+    if (f.rep === 'weekdays') h += '<p class="fine">Lặp từ thứ 2 đến thứ 6, nghỉ thứ 7 và chủ nhật. Muốn chọn thứ khác thì bấm Hàng tuần.</p>';
     if (f.kind === 'event') h += '<label class="bigtoggle"><input type="checkbox" id="aOpt"' + (f.tuyChon ? ' checked' : '') + '> Tùy chọn, không tính vào giờ kế hoạch</label>';
     else h += '<label class="bigtoggle"><input type="checkbox" id="aQuan"' + (f.quanTrong ? ' checked' : '') + '> Đánh dấu quan trọng ★</label>';
     h += '<div><span class="lab">Màu riêng cho mục này</span><div class="swatches">' + pal.map(c =>
@@ -731,7 +744,8 @@
     sr.kind = f.kind; sr.ten = ten; sr.lich = f.lich;
     if (f.rep !== 'dates') {
       sr.date = f.date;
-      sr.repeat = f.rep === 'weekly' || f.rep === 'biweekly' ? { type: f.rep, days: f.days.slice().sort() } : { type: f.rep };
+      sr.repeat = f.rep === 'weekdays' ? { type: 'weekly', days: WORKDAYS.slice() }
+        : f.rep === 'weekly' || f.rep === 'biweekly' ? { type: f.rep, days: f.days.slice().sort() } : { type: f.rep };
       sr.until = f.rep !== 'none' && f.until ? f.until : null;
     }
     sr.tu = f.kind === 'event' ? f.tu : null; sr.den = f.kind === 'event' ? f.den : null;
@@ -756,7 +770,7 @@
     readForm();
     const f = formCtx.f;
     if (act === 'kind') f.kind = v;
-    if (act === 'rep') { f.rep = v; if ((v === 'weekly' || v === 'biweekly') && !f.days.length && f.date) f.days = [parseDate(f.date).getDay()]; }
+    if (act === 'rep') { f.rep = v; if (v === 'weekdays') f.days = WORKDAYS.slice(); if ((v === 'weekly' || v === 'biweekly') && !f.days.length && f.date) f.days = [parseDate(f.date).getDay()]; }
     if (act === 'day') { const d = +v; f.days = f.days.includes(d) ? f.days.filter(x => x !== d) : f.days.concat(d); }
     if (act === 'mau') f.mau = v;
     drawForm();
@@ -1016,7 +1030,9 @@
       case 'note': return '<div class="dmc dnote" style="--c:' + pal[1] + ';--ci:' + u.inkFor(pal[1]) + '">14:00 – 15:30, Họp nhóm<span class="cnote"><span class="nico">📝</span><span class="nimg">🖼2</span><span class="nprev">Mang theo bản in kịch bản</span></span><span class="badge soon">hạn ngày mai</span></div>';
       case 'health': return '<div class="dhealth"><span>😣</span><span>😕</span><span>😐</span><span class="on">🙂</span><span>😄</span></div><div class="dwx"><b>Nhật ký hôm nay</b>Ngủ 7h, hơi mỏi vai<span>Viêm dạ dày · đang theo dõi</span></div>';
       case 'remind': return '<div class="hrems"><span class="hchip done"><span>✓</span><b>07:30</b>Uống thuốc dạ dày</span><span class="hchip"><span>🏃</span><b>18:00</b>Chạy bộ 30 phút</span></div><div class="dmiu">"' + esc(fill('💊 {ten} ơi, 20:00 rồi: Uống thuốc dạ dày.')) + '"<b>Xong rồi</b></div>';
-      case 'miu': return '<div class="dmiu">"' + esc(fill('Mẹ đang nhớ {ten} đó, gọi cho mẹ đi.')) + '"<b>Con mèo này cút đi</b></div>';
+      case 'weekdays': return '<div class="dviews">' + ['Không lặp', 'Hàng ngày', 'T2 – T6', 'Hàng tuần'].map((v, i) => '<span' + (i === 2 ? ' class="on"' : '') + '>' + v + '</span>').join('') + '</div>' + mc(pal[1], '09:00 – 17:30, Đi làm');
+      case 'import': return '<div class="dwx"><b>📅 work.ics</b>Google Calendar · 24 sự kiện<span>12 lịch lặp lại, 10 một lần, 2 cả ngày</span></div>' + mc(pal[1], '09:00 – 10:00, Họp team');
+      case 'miu': return '<div class="dmiu">"' + esc(fill('Ngồi lâu rồi đó {ten}, đứng dậy vươn vai chút đi.')) + '"<b>Con mèo này cút đi</b></div>';
       default: return '';
     }
   }
@@ -1073,6 +1089,7 @@
       else if (action === 'miu') setTimeout(() => B.miu.maybeShow(true), 400);
       else if (action === 'health') B.health.open('homnay');
       else if (action === 'health-nhac') B.health.open('nhac');
+      else if (action === 'import') B.imp.pick();
     });
   }
 
@@ -1203,6 +1220,7 @@
     if (act === 'form-save') return saveForm();
     if (act === 'cal-new-from-form') { readForm(); openCalEdit(null, 'form'); return; }
     if (act === 'cal-edit-from-form') { readForm(); if (B.CAL[formCtx.f.lich]) openCalEdit(formCtx.f.lich, 'form'); return; }
+    if (act.indexOf('imp-') === 0 && B.imp) return B.imp.act(act, v, b);
     if (act.indexOf('img-') === 0) return imgAct(act, v);
     if (act.indexOf('h-') === 0 && B.health) return B.health.act(act, v, b);
     if (act === 'free-day') { const ds = b.closest('.sheet-body').querySelector('.freelist').dataset.day; return openFree(ymd(addDays(parseDate(ds), +v))); }
@@ -1320,6 +1338,7 @@
       else if (a === 'settings') openSettings();
       else if (a === 'whatsnew') openVersions();
       else if (a === 'ics') { const f = mondayOf(new Date()); download('ley-schedule.ics', B.icsText(f, addDays(f, 55)), 'text/calendar;charset=utf-8'); toast('Đã tải lịch 8 tuần tới'); }
+      else if (a === 'import') B.imp.pick();
       else if (a === 'backup') backup();
       else if (a === 'restore') { $('restoreFile').value = ''; $('restoreFile').click(); }
       else if (a === 'reseed') reseed();
@@ -1381,6 +1400,7 @@
 
   B.ui = { openSheet, closeSheet, head, err, toast, render, download, startImgDraft, discardImgDraft, commitImgDraft, thumbsHtml, viewImage,
     openDetails, findItem, dueLabel, firstLine, isBusy: () => isBusy() };
-  B.app = { render, setView, openForm, openFree, openCalendars, openTheme, openSettings, openTour, openDetails, pendingVersions };
+  function goTo(ds) { cursor = parseDate(ds); render(); if (view === 'ngay') scrollToDate(ds, true); }
+  B.app = { render, setView, openForm, openFree, openCalendars, openTheme, openSettings, openTour, openDetails, pendingVersions, goTo };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

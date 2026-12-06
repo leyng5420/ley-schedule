@@ -79,6 +79,7 @@
       <button class="menuitem" data-menu="theme">Giao diện<span>Chế độ sáng tối, chủ đề màu, hình nền, viền thẻ</span></button>
       <button class="menuitem" data-menu="settings">Miu và cài đặt<span>Tên gọi, tần suất Miu, câu nhắc, câu chúc, khung giờ trống</span></button>
       <button class="menuitem" data-menu="whatsnew">Có gì mới<span>Miu giới thiệu các bản cập nhật</span></button>
+      <button class="menuitem" data-menu="import">Nhập file lịch .ics<span>Lấy lịch từ Google Calendar, lịch iPhone, Outlook hoặc file người khác gửi</span></button>
       <button class="menuitem" data-menu="ics">Tải lịch .ics<span>8 tuần tới, nhắc trước 15 phút trên lịch điện thoại</span></button>
       <button class="menuitem" data-menu="backup">Sao lưu dữ liệu<span>Lịch, tick, ghi chú, sức khoẻ, cài đặt và ảnh</span></button>
       <button class="menuitem" data-menu="restore">Khôi phục từ file sao lưu<span>Dùng khi đổi điện thoại hoặc trình duyệt</span></button>
@@ -95,6 +96,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <input type="file" id="restoreFile" accept="application/json,.json" hidden>
   <input type="file" id="imgFile" accept="image/*" hidden>
+  <input type="file" id="icsFile" accept=".ics,.ical,.ifb,.icalendar,text/calendar" hidden>
 
   <script src="schedule.js"></script>
   <script src="changelog.js"></script>
@@ -105,6 +107,7 @@
   <script src="miu.js"></script>
   <script src="health.js"></script>
   <script src="remind.js"></script>
+  <script src="import.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -3,6 +3,32 @@
    action (nút Thử ngay): add, calendars, eye, month, theme, weather, miu, health, health-nhac */
 window.LEY_CHANGELOG = [
   {
+    version: '1.2',
+    date: '2026-12-06',
+    intro: '{ten} ơi, giờ lịch đi làm lặp T2 – T6 chỉ cần một chạm thôi.',
+    slides: [
+      {
+        title: 'Lặp T2 – T6', demo: 'weekdays', action: 'add',
+        say: 'Lịch đi làm, đi học chỉ lặp ngày thường, cuối tuần để nghỉ. Chọn "T2 – T6" là xong.',
+        steps: ['Bấm + hoặc mở một lịch có sẵn → Sửa cả chuỗi.', 'Ở mục Lặp lại, chọn "T2 – T6".', 'Muốn thứ khác (vd T2, T4, T6) thì chọn Hàng tuần rồi bấm các thứ cần lặp.']
+      }
+    ],
+    outro: 'Cuối tuần thì nghỉ ngơi nha {ten}.'
+  },
+  {
+    version: '1.1',
+    date: '2026-12-06',
+    intro: '{ten} ơi, bản 1.1 nè! Giờ có thể nhập cả file lịch vào app, khỏi gõ lại từng sự kiện.',
+    slides: [
+      {
+        title: 'Nhập file lịch .ics', demo: 'import', action: 'import',
+        say: 'Có file .ics từ Google Calendar, lịch iPhone, Outlook hay ai đó gửi? Đưa Miu, Miu xếp vào lịch cho.',
+        steps: ['Vào ⋯ → Nhập file lịch .ics, chọn file.', 'Xem trước số sự kiện, chọn đưa vào lịch mới hay lịch có sẵn.', 'Lịch lặp lại vẫn lặp, ngày bị bỏ vẫn bỏ, giờ tự đổi về giờ Việt Nam.', 'Nhập lại file cũ thì Miu cập nhật, không tạo trùng.']
+      }
+    ],
+    outro: 'Muốn gỡ cả đợt nhập thì xóa lịch đó trong ⋯ → Các lịch là xong nha {ten}.'
+  },
+  {
     version: '1.0',
     date: '2026-12-03',
     intro: 'Chào {ten}! Miu là quân sư thư ký của {ten} nè. Lịch đang trống trơn, Miu dẫn {ten} đi một vòng rồi mình bắt đầu xếp lịch nha.',

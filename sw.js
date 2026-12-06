@@ -1,6 +1,6 @@
-// LEY DAY'S 1.0: cho phép mở lịch khi mất mạng, luôn lấy bản mới nhất khi có mạng
-const CACHE = 'ley-schedule-1.0';
-const FILES = ['./', './index.html', './style.css', './core.js', './theme.js', './weather.js', './brand.js', './miu.js', './health.js', './remind.js', './app.js',
+// LEY DAY'S 1.2: cho phép mở lịch khi mất mạng, luôn lấy bản mới nhất khi có mạng
+const CACHE = 'ley-schedule-1.2';
+const FILES = ['./', './index.html', './style.css', './core.js', './theme.js', './weather.js', './brand.js', './miu.js', './health.js', './remind.js', './import.js', './app.js',
   './changelog.js', './schedule.js', './manifest.webmanifest', './icon-192.png', './favicon-32.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

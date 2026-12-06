@@ -565,3 +565,7 @@ dialog.lb::backdrop { background: rgba(0, 0, 0, .9); }
   .splash-load i { width: 100%; }
   .hfill, .toast, .miu, .splash { transition: none; }
 }
+
+/* Nhập file lịch */
+.implist { margin: 0; padding: 12px 14px; list-style: none; display: grid; gap: 6px; border-radius: 14px; background: var(--surface-2); font-size: 14px; }
+.implist b { color: var(--acc1); font-size: 16px; margin-right: 2px; }
