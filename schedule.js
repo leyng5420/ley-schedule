@@ -24,6 +24,8 @@ window.SCHEDULE = {
   // Tùy chọn thêm: denNgay (ngày kết thúc), tuNgay (ngày bắt đầu riêng),
   // moi: 2 (2 tuần một lần), tuyChon: true (không tính vào giờ kế hoạch)
   hangTuan: [
+    // khung: true = khung giờ, bên trong chứa các việc nhỏ. viec: các việc lặp lại ở mọi buổi.
+    { lich: 'viec', ten: 'Đi làm', thu: ['T2', 'T3', 'T4', 'T5', 'T6'], tu: '09:00', den: '17:30', khung: true, viec: [] }
   ],
 
   // Lịch theo ngày cụ thể. Đang để trống.

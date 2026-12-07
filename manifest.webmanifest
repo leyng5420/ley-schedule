@@ -1,7 +1,7 @@
 {
   "name": "LEY DAY'S",
   "short_name": "LEY DAY'S",
-  "description": "Lịch cá nhân của Ley, có Miu làm quân sư thư ký",
+  "description": "Lịch cá nhân của Ley, có robot Friday làm trợ lý",
   "lang": "vi",
   "start_url": "./",
   "scope": "./",

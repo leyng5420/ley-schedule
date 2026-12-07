@@ -1,4 +1,4 @@
-/* LEY DAY'S 1.1: nhập file lịch .ics (Google Calendar, lịch iPhone, Outlook...) */
+/* LEY DAY'S 1.3: nhập file lịch .ics (Google Calendar, lịch iPhone, Outlook...) */
 (function () {
   'use strict';
   const B = window.Bino = window.Bino || {};
@@ -209,6 +209,7 @@
         moTa: unescText(P('DESCRIPTION') && P('DESCRIPTION').value),
         diaDiem: unescText(P('LOCATION') && P('LOCATION').value),
         huy: /CANCELLED/i.test((P('STATUS') || {}).value || ''),
+        transp: /TRANSPARENT/i.test((P('TRANSP') || {}).value || ''),
         st,
         rule: P('RRULE') ? parseRule(P('RRULE').value) : null,
         rdates: multiDates(ev.props.RDATE),
@@ -240,17 +241,41 @@
     return { tu, den };
   }
 
+  // Deadline: mốc hạn chót ngắn (thường 23:55) chứ không phải khung giờ bận.
+  // Nhận ra khi sự kiện ngắn và đánh dấu "không chiếm thời gian" (TRANSP) hoặc tên có [DL] / deadline / hạn nộp.
+  const DL_NAME = /^\s*\[(DL|deadline)\]|\bdeadline\b|hạn nộp|due\b/i;
+  function isDeadline(e) {
+    if (e.st.allDay || e.rule) return false;
+    const mins = (e.end - e.st.at) / 6e4;
+    return (e.transp && mins <= 60) || (DL_NAME.test(e.ten) && mins <= 120);
+  }
+  function cleanDeadlineName(t) {
+    const c = t.replace(/^\s*\[(DL|deadline)\]\s*/i, '').replace(/\s*[:\-–]\s*(deadline|hạn nộp|hạn)\b.*$/i, '').trim();
+    return c || t;
+  }
+
   // Dựng danh sách mục sẽ thêm: { key, base (dữ liệu series), exdates, note }
   function build(conv, opt) {
     const today = ymdOf(new Date());
     const items = [];
-    const stats = { lap: 0, motLan: 0, caNgay: 0, cu: 0, huy: 0, boQua: conv.skipped };
+    const stats = { lap: 0, motLan: 0, caNgay: 0, deadline: 0, cu: 0, huy: 0, boQua: conv.skipped };
     const byUid = {};
     conv.masters.forEach(e => { byUid[e.uid] = e; });
 
     function add(e, key) {
       if (e.huy) { stats.huy++; return; }
       if (e.st.allDay && !opt.allDay) { stats.boQua++; return; }
+      if (opt.deadline && isDeadline(e)) {   // deadline → việc cần làm có hạn chót, không chiếm khung giờ
+        const at = e.end.getHours() === 0 && e.end.getMinutes() === 0 ? new Date(e.end.getTime() - 6e4) : e.end;
+        const ds = ymdOf(at);
+        if (e.exdates.includes(ds)) { stats.boQua++; return; }
+        if (opt.future && ds < ymdOf(new Date())) { stats.cu++; return; }
+        const note = [e.diaDiem ? '📍 ' + e.diaDiem : '', e.moTa].filter(Boolean).join('\n').slice(0, 2000);
+        items.push({ key, base: { kind: 'task', ten: cleanDeadlineName(e.ten), tu: null, den: null, tuyChon: false, quanTrong: false, mau: null,
+          date: ds, repeat: { type: 'none' }, until: null }, exdates: [], note, han: ds, hanGio: hmOf(at), kindLabel: 'deadline' });
+        stats.deadline++;
+        return;
+      }
       const kind = e.st.allDay ? 'task' : 'event';
       const t = kind === 'event' ? timesOf(e) : { tu: null, den: null };
       const ex = new Set(e.exdates);
@@ -324,6 +349,12 @@
       if (sr) capNhat++; else { sr = { id }; S.data.series.push(sr); them++; }
       Object.assign(sr, it.base, { lich: lichId, icsUid: it.key });
       it.exdates.forEach(ds => { const k = sr.id + '@' + ds; S.log[k] = Object.assign({}, S.log[k], { xoa: true }); });
+      if (it.han) {   // hạn chót gắn vào buổi đó; bỏ các lần dời giờ cũ nếu trước đây đã nhập thành khung giờ
+        const k = sr.id + '@' + it.base.date;
+        const L = Object.assign({}, S.log[k], { han: it.han, hanGio: it.hanGio });
+        delete L.doiGio; delete L.dai;
+        S.log[k] = L;
+      }
       if (it.note) {
         const first = it.base.repeat.type === 'dates' ? it.base.repeat.dates[0] : it.base.date;
         const k = sr.id + '@' + first;
@@ -353,16 +384,17 @@
   function preview(text, fileName) {
     if (!/BEGIN:VCALENDAR/i.test(text)) { B.ui.toast('File này không phải file lịch .ics.'); return; }
     let cal;
-    try { cal = parse(text); } catch (e) { B.ui.toast('File lịch bị lỗi, Miu không đọc được.'); return; }
+    try { cal = parse(text); } catch (e) { B.ui.toast('File lịch bị lỗi, Friday không đọc được.'); return; }
     if (!cal.events.length) { B.ui.toast('File lịch này không có sự kiện nào.'); return; }
     const guess = (cal.name || String(fileName || '').replace(/\.ics$/i, '').replace(/[_-]+/g, ' ')).trim().slice(0, 40) || 'Lịch nhập';
-    ctx = { cal, conv: convert(cal), opt: { future: true, allDay: true }, lich: 'new', ten: guess };
+    ctx = { cal, conv: convert(cal), opt: { future: true, allDay: true, deadline: true }, lich: 'new', ten: guess };
     draw();
   }
   function readUi() {
     if (!ctx) return;
     if ($('impFuture')) ctx.opt.future = $('impFuture').checked;
     if ($('impAllDay')) ctx.opt.allDay = $('impAllDay').checked;
+    if ($('impDl')) ctx.opt.deadline = $('impDl').checked;
     if ($('impTen')) ctx.ten = $('impTen').value;
     const p = document.querySelector('input[name="impLich"]:checked');
     if (p) ctx.lich = p.value;
@@ -378,7 +410,7 @@
     const newCol = B.theme.PALETTE[S.data.calendars.length % B.theme.PALETTE.length];
     let h = B.ui.head('Nhập file lịch') +
       '<p class="fine">File có ' + ctx.cal.events.length + ' sự kiện' + (ctx.cal.name ? ', lịch "' + esc(ctx.cal.name) + '"' : '') + '.</p>' +
-      '<ul class="implist">' + line(st.lap, 'lịch lặp lại') + line(st.motLan, 'sự kiện một lần') + line(st.caNgay, 'sự kiện cả ngày (thành việc cần làm)') + '</ul>' +
+      '<ul class="implist">' + line(st.lap, 'lịch lặp lại') + line(st.motLan, 'sự kiện một lần') + line(st.caNgay, 'sự kiện cả ngày (thành việc cần làm)') + line(st.deadline, 'deadline (thành việc cần làm có hạn chót)') + '</ul>' +
       ((st.cu || st.huy || st.boQua) ? '<p class="fine">Bỏ qua: ' + [st.cu ? st.cu + ' đã qua' : '', st.huy ? st.huy + ' đã hủy' : '', st.boQua ? st.boQua + ' không đọc được hoặc đã tắt' : ''].filter(Boolean).join(', ') + '.</p>' : '') +
       (exist ? '<p class="fine">' + exist + ' mục đã nhập từ trước, sẽ được cập nhật chứ không bị trùng. Tick và ghi chú cũ vẫn giữ.</p>' : '') +
       '<div><span class="lab" id="impLab">Đưa vào lịch</span><div class="picks" role="radiogroup" aria-labelledby="impLab">' +
@@ -388,6 +420,7 @@
       (ctx.lich === 'new' ? '<label>Tên lịch mới<input type="text" id="impTen" maxlength="40" value="' + esc(ctx.ten) + '"></label>' : '') +
       '<label class="bigtoggle"><input type="checkbox" id="impFuture"' + (ctx.opt.future ? ' checked' : '') + '> Chỉ nhập từ hôm nay trở đi</label>' +
       '<label class="bigtoggle"><input type="checkbox" id="impAllDay"' + (ctx.opt.allDay ? ' checked' : '') + '> Nhập cả sự kiện cả ngày</label>' +
+      (ctx.conv.masters.concat(ctx.conv.overrides).some(isDeadline) ? '<label class="bigtoggle"><input type="checkbox" id="impDl"' + (ctx.opt.deadline ? ' checked' : '') + '> Deadline thành việc cần làm có hạn chót, không chiếm khung giờ</label>' : '') +
       '<p class="fine">Nên để vào lịch mới: muốn gỡ cả đợt nhập thì vào ⋯ → Các lịch, xóa lịch đó là xong.</p>' +
       '<p class="err" id="fErr" role="alert"></p><div class="actions"><button class="primary" data-act="imp-save"' + (n ? '' : ' disabled') + '>' + (n ? 'Nhập ' + n + ' mục' : 'Không có gì để nhập') + '</button></div>';
     B.ui.openSheet(h);
@@ -434,7 +467,7 @@
     const body = $('dlgBody');
     if (body) body.addEventListener('change', e => {
       if (!ctx) return;
-      if (e.target.name === 'impLich' || e.target.id === 'impFuture' || e.target.id === 'impAllDay') { readUi(); draw(); }
+      if (e.target.name === 'impLich' || e.target.id === 'impFuture' || e.target.id === 'impAllDay' || e.target.id === 'impDl') { readUi(); draw(); }
     });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();

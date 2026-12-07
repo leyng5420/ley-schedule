@@ -1,8 +1,8 @@
-/* LEY DAY'S 1.0: dữ liệu, bộ máy lịch, lưu trữ */
+/* LEY DAY'S 1.3: dữ liệu, bộ máy lịch, lưu trữ */
 (function () {
   'use strict';
   const B = window.Bino = window.Bino || {};
-  B.VERSION = '1.2';
+  B.VERSION = '1.3';
 
   /* ---------- Tiện ích ---------- */
   const DOW = { CN: 0, T2: 1, T3: 2, T4: 3, T5: 4, T6: 5, T7: 6 };
@@ -70,20 +70,20 @@
   B.writeStore = writeStore;
 
   const DEFAULT_MIU_LINES = [
-    'Ngồi lâu rồi đó {ten}, đứng dậy vươn vai chút đi.',
-    '{ten} nhớ ăn đủ bữa nha, đủ đạm mới lên cơ được.',
-    'Tập gym không phải để đô mà là để khoẻ từ tâm trí đến thể lực, để còn làm việc khác.',
-    'Lâu rồi chưa gọi về nhà đó {ten}, gọi một cuộc đi.',
-    'Hôm nay uống mấy lít nước rồi {ten}?',
-    'Lịch hôm nay có vẻ dày đấy, nhớ cân bằng, take a nap 15–30 phút nhé.',
-    'Trời sắp mưa đó {ten}, nhớ mang theo ô nha.'
+    'Phát hiện bạn đã ngồi liên tục khá lâu. Đề xuất: đứng dậy vươn vai 2 phút, {ten}.',
+    'Nhắc nhở dinh dưỡng: ăn đủ bữa, đủ đạm để duy trì hiệu suất, {ten}.',
+    'Lịch tập đang chờ. Mục tiêu hôm nay: hoàn thành buổi tập, không cần hoàn hảo.',
+    'Đã lâu chưa ghi nhận cuộc gọi về nhà. Đề xuất: gọi cho gia đình tối nay.',
+    'Lượng nước hôm nay chưa đủ dữ liệu. Đề xuất: uống thêm một ly nước, {ten}.',
+    'Mật độ lịch hôm nay cao. Đề xuất: nghỉ ngắn 15–30 phút để nạp lại năng lượng.',
+    'Dự báo có mưa. Đề xuất: mang theo ô trước khi ra ngoài, {ten}.'
   ];
   const DEFAULT_WISHES = [
-    'Chúc {ten} một ngày năng lượng và may mắn',
-    'Từng việc một thôi {ten}, không cần vội',
-    'Hôm nay {ten} làm được mà, cố lên',
-    'Nhớ thở sâu và uống đủ nước nha {ten}',
-    'Một ngày dễ thương đang chờ {ten} đó'
+    'Hệ thống sẵn sàng. Chúc {ten} một ngày hiệu suất cao',
+    'Xử lý từng việc một. Chính xác quan trọng hơn tốc độ',
+    'Mọi tác vụ hôm nay đều trong tầm kiểm soát, {ten}',
+    'Nhắc nhở: hít thở sâu và uống đủ nước',
+    'Friday đã sẵn sàng hỗ trợ {ten}'
   ];
   const DEFAULT_SETTINGS = {
     ten: 'Ley', mode: 'dark', theme: 'binoday', bg: 'theme', border: 'none', radius: 18,
@@ -92,9 +92,28 @@
     wishes: DEFAULT_WISHES.slice(),
     miuState: { day: '', count: 0, last: 0, shooUntil: 0, said: [] },
     remind: { on: true, lead: 15 },
-    remindState: { day: '', shown: {}, snooze: {} }
+    remindState: { day: '', shown: {}, snooze: {} },
+    font: 'manrope', wHead: 700, wBody: 400,
+    layout: 'chuan', glass: { preset: 'troi', c1: '#38BDF8', c2: '#6366F1', c3: '#C084FC', a: 55, the: 'kinh' }
   };
   B.DEFAULTS = { MIU_LINES: DEFAULT_MIU_LINES, WISHES: DEFAULT_WISHES };
+  // Câu mặc định của bản trước (Miu). Ai chưa tự sửa thì đổi sang giọng Friday.
+  const OLD_MIU_LINES = [
+    'Ngồi lâu rồi đó {ten}, đứng dậy vươn vai chút đi.',
+    '{ten} nhớ ăn đủ bữa nha, đủ đạm mới lên cơ được.',
+    'Tập gym không phải để đô mà là để khoẻ từ tâm trí đến thể lực, để còn làm việc khác.',
+    'Lâu rồi chưa gọi về nhà đó {ten}, gọi một cuộc đi.',
+    'Hôm nay uống mấy lít nước rồi {ten}?',
+    'Lịch hôm nay có vẻ dày đấy, nhớ cân bằng, take a nap 15–30 phút nhé.',
+    'Trời sắp mưa đó {ten}, nhớ mang theo ô nha.'
+  ];
+  const OLD_WISHES = [
+    'Chúc {ten} một ngày năng lượng và may mắn',
+    'Từng việc một thôi {ten}, không cần vội',
+    'Hôm nay {ten} làm được mà, cố lên',
+    'Nhớ thở sâu và uống đủ nước nha {ten}',
+    'Một ngày dễ thương đang chờ {ten} đó'
+  ];
 
   /* ---------- Nạp dữ liệu và chuyển đổi từ bản cũ ---------- */
   const ruleId = r => r.lich + '-' + slug(r.ten) + '-' + r.tu.replace(':', '');
@@ -108,7 +127,8 @@
     (S.hangTuan || []).forEach(r => series.push({
       id: uniq(ruleId(r)), lich: r.lich, ten: r.ten, kind: 'event', date: r.tuNgay || S.batDau, tu: r.tu, den: r.den,
       repeat: { type: r.moi === 2 ? 'biweekly' : 'weekly', days: r.thu.map(t => DOW[t]) },
-      until: r.denNgay || null, tuyChon: !!r.tuyChon, quanTrong: false, mau: isHex(r.mau) ? r.mau : null
+      until: r.denNgay || null, tuyChon: !!r.tuyChon, quanTrong: false, mau: isHex(r.mau) ? r.mau : null,
+      khung: !!r.khung, viecMau: r.khung ? (r.viec || []).map((t, i) => ({ id: 'v' + i + '-' + slug(t), ten: t })) : undefined
     }));
     (S.motLan || []).forEach(r => {
       const dates = [].concat(r.ngay).slice().sort();
@@ -138,6 +158,7 @@
     const out = Object.assign(clone(DEFAULT_SETTINGS), s || {});
     out.miu = Object.assign(clone(DEFAULT_SETTINGS.miu), (s && s.miu) || {});
     out.free = Object.assign(clone(DEFAULT_SETTINGS.free), (s && s.free) || {});
+    out.glass = Object.assign(clone(DEFAULT_SETTINGS.glass), (s && s.glass) || {});
     out.miuState = Object.assign(clone(DEFAULT_SETTINGS.miuState), (s && s.miuState) || {});
     out.remind = Object.assign(clone(DEFAULT_SETTINGS.remind), (s && s.remind) || {});
     out.remindState = Object.assign(clone(DEFAULT_SETTINGS.remindState), (s && s.remindState) || {});
@@ -167,6 +188,25 @@
       if (settings.bg !== 'image') settings.bg = 'theme';
       if (!fresh) writeStore(K.settings, settings);
     }
+    // Bản 1.3: thêm sẵn khung giờ Đi làm T2 – T6 (một lần)
+    if (!settings.diLam13) {
+      settings.diLam13 = true;
+      const ex = data.series.find(sr => slug(sr.ten || '') === 'di-lam' && sr.kind !== 'task');
+      if (ex) {
+        ex.khung = true;
+        if (!ex.repeat || ex.repeat.type === 'daily' || ex.repeat.type === 'none') ex.repeat = { type: 'weekly', days: [1, 2, 3, 4, 5] };
+      } else if (!data.series.some(sr => sr.id === 'di-lam')) {
+        data.series.push({ id: 'di-lam', kind: 'event', ten: 'Đi làm', lich: data.calendars.some(c => c.id === 'viec') ? 'viec' : data.calendars[0].id,
+          date: '2026-12-07', tu: '09:00', den: '17:30', repeat: { type: 'weekly', days: [1, 2, 3, 4, 5] }, until: null,
+          tuyChon: false, quanTrong: false, mau: null, khung: true, viecMau: [] });
+      }
+      if (!fresh) { writeStore(K.data, data); }
+    }
+    // Đổi câu nói sang giọng Friday nếu vẫn là câu mặc định cũ
+    const same = (a, b) => Array.isArray(a) && JSON.stringify(a) === JSON.stringify(b);
+    if (settings.miu && same(settings.miu.lines, OLD_MIU_LINES)) settings.miu.lines = DEFAULT_MIU_LINES.slice();
+    if (same(settings.wishes, OLD_WISHES)) settings.wishes = DEFAULT_WISHES.slice();
+    if (!fresh) writeStore(K.settings, settings);
     B.state = { data, log: readStore(K.log, {}), settings: mergeSettings(settings), fresh };
     if (fresh) saveData();
     refreshCal();
@@ -199,6 +239,7 @@
     const cal = B.CAL[sr.lich];
     const mau = isHex(sr.mau) ? sr.mau : cal.mau;
     const base = { id: sr.id + '@' + ds, sid: sr.id, lich: sr.lich, ten: sr.ten, mau, date: ds,
+      khung: !!sr.khung && sr.kind !== 'task', viecMau: sr.khung && Array.isArray(sr.viecMau) ? sr.viecMau : [],
       lap: isRepeating(sr) || (!!sr.repeat && sr.repeat.type === 'dates' && sr.repeat.dates.length > 1) };
     if (sr.kind === 'task') return Object.assign(base, { allDay: true, quanTrong: !!sr.quanTrong, opt: false, s: 0, e: 0, goc: { date: ds, s: 0, e: 0 } });
     const s = toH(sr.tu), e = toH(sr.den);
@@ -233,6 +274,7 @@
     const x = Object.assign({}, inst);
     if (L.doiNgay) x.date = L.doiNgay;
     if (L.doiGio && !inst.allDay) { x.s = toH(L.doiGio); x.e = x.s + (inst.e - inst.s); }
+    if (L.dai && !inst.allDay) x.e = Math.min(24, x.s + L.dai / 60);
     x.xong = !!L.xong;
     x.boQua = !!L.boQua;
     x.xoa = !!L.xoa;
@@ -242,7 +284,9 @@
     x.hanGio = L.hanGio || '';
     x.coGhiChu = !!(x.ghiChu || x.anh.length || x.han);
     x.phut = L.phutThucTe || null;
-    x.daDoi = !!(L.doiNgay || (L.doiGio && !inst.allDay));
+    x.daDoi = !!(L.doiNgay || ((L.doiGio || L.dai) && !inst.allDay));
+    x.viec = Array.isArray(L.viec) ? L.viec : [];
+    x.mauXong = Array.isArray(L.mauXong) ? L.mauXong : [];
     return x;
   }
 
@@ -258,6 +302,7 @@
       for (let j = i + 1; j < timed.length; j++) {
         const a = timed[i], b = timed[j];
         if (a.date !== b.date || !(a.s < b.e - 1e-9 && b.s < a.e - 1e-9)) continue;
+        if (a.khung !== b.khung) continue;
         a.trung.push(b); b.trung.push(a);
         const pa = B.CAL[a.lich].uuTien, pb = B.CAL[b.lich].uuTien;
         if (pa < pb) b.thua = true; else if (pb < pa) a.thua = true; else { a.thua = true; b.thua = true; }

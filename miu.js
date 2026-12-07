@@ -1,21 +1,25 @@
-/* LEY DAY'S 1.0: Miu, quân sư thư ký */
+/* LEY DAY'S 1.3: Friday, robot trợ lý (mã vẫn dùng tên miu cho gọn) */
 (function () {
   'use strict';
   const B = window.Bino;
 
-  const SVG = '<svg class="miu-svg" viewBox="0 0 120 130" aria-hidden="true">' +
-    '<path d="M22 48 L30 12 L52 36 Z" fill="#F1E8C1"/><path d="M98 48 L90 12 L68 36 Z" fill="#F1E8C1"/>' +
-    '<path d="M30 40 L33 22 L44 35 Z" fill="#DA95AA"/><path d="M90 40 L87 22 L76 35 Z" fill="#DA95AA"/>' +
-    '<ellipse cx="60" cy="98" rx="38" ry="30" fill="#F1E8C1"/><circle cx="60" cy="56" r="38" fill="#F1E8C1"/>' +
-    '<path d="M28 80 Q60 96 92 80 L92 90 Q60 106 28 90 Z" fill="#5E8F45"/><rect x="74" y="86" width="12" height="22" rx="5" fill="#5E8F45"/>' +
-    '<g class="miu-eyes"><ellipse cx="45" cy="56" rx="5" ry="7" fill="#1F1C20"/><ellipse cx="75" cy="56" rx="5" ry="7" fill="#1F1C20"/>' +
-    '<circle cx="47" cy="53" r="1.8" fill="#FFF8FB"/><circle cx="77" cy="53" r="1.8" fill="#FFF8FB"/></g>' +
-    '<ellipse cx="35" cy="68" rx="7" ry="4" fill="#E9A3B9"/><ellipse cx="85" cy="68" rx="7" ry="4" fill="#E9A3B9"/>' +
-    '<path d="M57 64 L63 64 L60 68 Z" fill="#D1739B"/>' +
-    '<path d="M60 68 Q55 74 50 71 M60 68 Q65 74 70 71" stroke="#1F1C20" stroke-width="1.8" fill="none" stroke-linecap="round"/>' +
-    '<path d="M18 62 L34 64 M18 70 L34 68 M102 62 L86 64 M102 70 L86 68" stroke="#C9BE97" stroke-width="1.4" stroke-linecap="round"/></svg>';
+  // Friday: robot trợ lý (đặt tên biến cũ để các phần khác dùng chung)
+  const SVG = '<svg class="miu-svg fri" viewBox="0 0 120 130" aria-hidden="true">' +
+    '<line x1="60" y1="12" x2="60" y2="27" stroke="#9AA889" stroke-width="3" stroke-linecap="round"/>' +
+    '<circle class="fri-led" cx="60" cy="10" r="5.5" fill="#DCE07E"/>' +
+    '<rect x="12" y="45" width="11" height="24" rx="4" fill="#AEB99A"/><rect x="97" y="45" width="11" height="24" rx="4" fill="#AEB99A"/>' +
+    '<rect x="20" y="26" width="80" height="60" rx="20" fill="#E7EADC"/>' +
+    '<rect x="28" y="37" width="64" height="36" rx="13" fill="#132018"/>' +
+    '<g class="miu-eyes"><rect x="38" y="47" width="14" height="11" rx="5.5" fill="#DCE07E"/><rect x="68" y="47" width="14" height="11" rx="5.5" fill="#DCE07E"/></g>' +
+    '<rect x="51" y="64" width="18" height="3" rx="1.5" fill="#8FC06A"/>' +
+    '<rect x="51" y="86" width="18" height="7" fill="#AEB99A"/>' +
+    '<rect x="17" y="96" width="11" height="25" rx="5.5" fill="#AEB99A"/><rect x="92" y="96" width="11" height="25" rx="5.5" fill="#AEB99A"/>' +
+    '<rect x="27" y="92" width="66" height="36" rx="14" fill="#E7EADC"/>' +
+    '<circle cx="60" cy="109" r="8" fill="#2B6634"/><circle class="fri-core" cx="60" cy="109" r="3.6" fill="#DCE07E"/>' +
+    '<circle cx="38" cy="102" r="2" fill="#AEB99A"/><circle cx="82" cy="102" r="2" fill="#AEB99A"/>' +
+    '<text x="60" y="124" text-anchor="middle" font-size="6.5" font-weight="700" letter-spacing="1.2" fill="#6E7A5C" font-family="system-ui, sans-serif">FRIDAY</text></svg>';
 
-  const BYE = ['Hứ, đi thì đi.', 'Được rồi, lát Miu quay lại đó.', 'Phũ ghê. Miu đi đây.', 'Miu dỗi rồi nha.'];
+  const BYE = ['Đã rõ. Friday chuyển sang chế độ im lặng trong 2 giờ.', 'Đã ghi nhận. Tạm ngắt thông báo 120 phút.', 'Chế độ yên tĩnh: bật. Friday vẫn theo dõi lịch ở chế độ nền.'];
   const FREQ = { tat: null, it: { gap: 90, max: 2 }, vua: { gap: 45, max: 4 }, nhieu: { gap: 20, max: 8 } };
   const FREQ_LABEL = { tat: 'Tắt', it: 'Ít', vua: 'Vừa', nhieu: 'Nhiều' };
 

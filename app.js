@@ -31,6 +31,8 @@
   let hidden = new Set();
   let openId = null;
   let drag = null;
+  let rs = null;
+  let khungOpen = null;          // khung giờ đang mở bảng việc                // đang kéo mép khung lịch để đổi giờ
   let wx = null, wxLoading = false;
   let firstScroll = true;
   let formCtx = null, calDraft = null, imgPurpose = null, tourState = null;
@@ -55,15 +57,16 @@
     const span = document.createElement('span');
     span.textContent = msg;
     t.appendChild(span);
-    if (action) {
+    const acts = !action ? [] : Array.isArray(action) ? action : [action];
+    acts.forEach(a => {
       const b = document.createElement('button');
-      b.textContent = action.label;
-      b.onclick = () => { t.classList.remove('show'); action.fn(); };
+      b.textContent = a.label;
+      b.onclick = () => { t.classList.remove('show'); a.fn(); };
       t.appendChild(b);
-    }
+    });
     t.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove('show'), action ? 6000 : 2600);
+    toastTimer = setTimeout(() => t.classList.remove('show'), acts.length ? 7000 : 2600);
   }
   function snapshot() { return JSON.stringify({ data: S.data, log: S.log }); }
   function undoTo(snap, after) {
@@ -160,7 +163,10 @@
     const b = [];
     if (x.thua) b.push('<span class="badge bad">trùng ' + esc(conflictName(x)) + '</span>');
     if (x.opt) b.push('<span class="badge">tùy chọn</span>');
-    if (x.daDoi) b.push('<span class="badge">dời từ ' + dayShort(x.goc.date) + (x.allDay ? '' : ' ' + hm(x.goc.s)) + '</span>');
+    if (x.daDoi) {
+      const chiGio = x.date === x.goc.date && !x.allDay;
+      b.push('<span class="badge">' + (chiGio ? 'gốc ' + hm(x.goc.s) + ' – ' + hm(x.goc.e) : 'dời từ ' + dayShort(x.goc.date) + (x.allDay ? '' : ' ' + hm(x.goc.s))) + '</span>');
+    }
     if (x.boQua) b.push('<span class="badge">bỏ qua</span>');
     if (x.phut) b.push('<span class="badge">thực tế ' + x.phut + ' phút</span>');
     if (x.han) { const k = dueKind(x); b.push('<span class="badge' + (k ? ' ' + k : '') + '">' + dueLabel(x) + '</span>'); }
@@ -204,14 +210,136 @@
   function noteIcons(x) { return (x.ghiChu || x.anh.length ? '📝' : '') + (x.anh.length ? '🖼' : ''); }
 
   function cardHtml(x) {
-    return '<article class="' + stateCls(x, 'card') + '" style="' + styleOf(x) + '">' + checkBtn(x) +
-      '<div class="cbody" data-open="' + esc(x.id) + '"><div class="ct">' + esc(x.ten) + '</div><div class="cm">' + hm(x.s) + ' – ' + hm(x.e) + '</div>' +
-      badgesFor(x) + noteLine(x) + '</div>' + actionBtns(x) + '</article>';
+    const k = x.khung ? khungCount(x) : null;
+    return '<article class="' + stateCls(x, 'card') + (x.khung ? ' khung' : '') + '" style="' + styleOf(x) + '">' + checkBtn(x) +
+      '<div class="cbody" ' + (x.khung ? 'data-kopen' : 'data-open') + '="' + esc(x.id) + '"><div class="ct">' + (x.khung ? '<span class="kico" aria-hidden="true">▦</span>' : '') + esc(x.ten) + '</div>' +
+      '<div class="cm">' + hm(x.s) + ' – ' + hm(x.e) + (k && k.n ? ' · ' + k.d + '/' + k.n + ' việc' : x.khung ? ' · khung giờ' : '') + '</div>' +
+      badgesFor(x) + noteLine(x) + '</div>' + actionBtns(x) +
+      (x.khung ? '<div class="kbox">' + khungItemsHtml(x) + '<button class="kaddbtn" data-kadd="' + esc(x.id) + '">+ Thêm việc</button></div>' : '') + '</article>';
+  }
+
+  /* ---------- Khung giờ: các việc nhỏ nằm trong một khung (vd Đi làm) ---------- */
+  // viecMau: việc lặp lại ở mọi buổi của khung (lưu trên chuỗi lịch). viec: việc riêng của một buổi (lưu trong nhật ký buổi đó).
+  function khungList(x) {
+    return (x.viecMau || []).map(t => ({ id: t.id, ten: t.ten, mau: true, xong: (x.mauXong || []).includes(t.id) }))
+      .concat((x.viec || []).map(v => ({ id: v.id, ten: v.ten, mau: false, xong: !!v.xong })));
+  }
+  function khungCount(x) { const l = khungList(x); return { n: l.length, d: l.filter(v => v.xong).length }; }
+  function khungItemsHtml(x) {
+    const l = khungList(x);
+    if (!l.length) return '<p class="kempty">Chưa có việc nào trong khung này.</p>';
+    return '<ul class="kviec">' + l.map(v => '<li><button class="kv' + (v.xong ? ' on' : '') + '" data-vtick="' + esc(x.id + '|' + v.id) + '" aria-pressed="' + v.xong + '">' +
+      '<span class="kvc" aria-hidden="true">✓</span><span class="kvt">' + esc(v.ten) + '</span>' + (v.mau ? '<span class="kvm" title="Lặp lại mỗi buổi" aria-label="lặp lại mỗi buổi">↻</span>' : '') + '</button></li>').join('') + '</ul>';
+  }
+  function tickViec(id, vid) {
+    const x = findItem(id);
+    if (!x) return;
+    const L = Object.assign({}, S.log[id]);
+    if ((x.viecMau || []).some(t => t.id === vid)) {
+      const set = new Set(L.mauXong || []);
+      if (set.has(vid)) set.delete(vid); else set.add(vid);
+      L.mauXong = set.size ? [...set] : undefined;
+    } else L.viec = (L.viec || []).map(v => v.id === vid ? Object.assign({}, v, { xong: !v.xong }) : v);
+    setEntry(id, L);
+    render();
+    if (khungOpen === id && $('dlg').open) openKhung(id);
+    const y = findItem(id), c = khungCount(y);
+    if (c.n && c.d === c.n && !y.xong) toast('Hoàn tất ' + c.n + '/' + c.n + ' việc trong ' + y.ten + '.', { label: 'Đánh dấu khung xong', fn: () => { toggleDone(id); if (khungOpen === id && $('dlg').open) openKhung(id); } });
+  }
+  function openKhung(id, focus) {
+    const x = findItem(id);
+    if (!x) return;
+    khungOpen = id;
+    const c = khungCount(x), d = parseDate(x.date);
+    let h = '<div class="sh-head" style="' + styleOf(x) + '"><span class="swatch"></span><div><h2 id="dlgTitle">▦ ' + esc(x.ten) + '</h2>' +
+      '<p>' + DAY_FULL[d.getDay()] + ', ' + short(x.date) + ', ' + hm(x.s) + ' – ' + hm(x.e) + '</p>' +
+      '<p>' + (c.n ? 'Hoàn thành ' + c.d + '/' + c.n + ' việc' : 'Khung giờ chưa có việc nào') + '</p></div>' +
+      '<button class="close" data-act="close" aria-label="Đóng">&times;</button></div>';
+    if (c.n) {
+      h += '<div class="kprog" aria-hidden="true"><i style="width:' + Math.round(c.d / c.n * 100) + '%"></i></div><ul class="klist">' + khungList(x).map(v =>
+        '<li><button class="kv' + (v.xong ? ' on' : '') + '" data-act="kv-tick" data-v="' + esc(v.id) + '" aria-pressed="' + v.xong + '"><span class="kvc" aria-hidden="true">✓</span>' +
+        '<span class="kvt">' + esc(v.ten) + '</span>' + (v.mau ? '<span class="kvm">↻ mỗi buổi</span>' : '') + '</button>' +
+        '<button class="kdel" data-act="kv-del" data-v="' + esc(v.id) + '" aria-label="Xóa ' + esc(v.ten) + '">×</button></li>').join('') + '</ul>';
+    } else h += '<p class="fine">Ghi các việc cần làm trong khung giờ này, ví dụ: Chỉnh sửa hình, Duyệt content, Gửi báo cáo. Tick từng việc khi xong.</p>';
+    h += '<div class="kadd"><input type="text" id="kTen" maxlength="80" placeholder="Thêm việc, vd: Chỉnh sửa hình" aria-label="Tên việc cần làm" enterkeyhint="done">' +
+      '<button class="primary" data-act="kv-add">Thêm</button></div>' +
+      (x.lap ? '<label class="bigtoggle"><input type="checkbox" id="kMau"' + (S.settings.kLap ? ' checked' : '') + '> Lặp lại ở mọi buổi ' + esc(x.ten) + ' (không chỉ ' + dayShort(x.date) + ')</label>' : '') +
+      '<p class="err" id="fErr" role="alert"></p>' +
+      '<div class="actions"><button data-act="kv-done">' + (x.xong ? 'Bỏ đánh dấu khung xong' : 'Đánh dấu khung xong') + '</button><button data-act="kv-details">Chi tiết buổi</button></div>' +
+      '<p class="fine">Việc có dấu ↻ lặp lại ở mọi buổi, tick riêng cho từng ngày. Việc còn lại chỉ thuộc buổi ' + dayShort(x.date) + '.</p>';
+    openSheet(h);
+    if (focus) setTimeout(() => { const el = $('kTen'); if (el) el.focus(); }, 80);
+  }
+  function addViec() {
+    const x = findItem(khungOpen);
+    if (!x) return;
+    const ten = ($('kTen') ? $('kTen').value : '').trim();
+    if (!ten) { if ($('kTen')) $('kTen').focus(); return err('Nhập tên việc.'); }
+    const lap = !!($('kMau') && $('kMau').checked);
+    if (x.lap && !!S.settings.kLap !== lap) { S.settings.kLap = lap; B.saveSettings(); }
+    const nid = 'v' + u.uid();
+    if (lap) {
+      const sr = findSeries(x.sid);
+      if (!sr) return;
+      sr.viecMau = (sr.viecMau || []).concat({ id: nid, ten });
+      B.saveData();
+    } else {
+      const L = Object.assign({}, S.log[x.id]);
+      L.viec = (L.viec || []).concat({ id: nid, ten });
+      setEntry(x.id, L);
+    }
+    render();
+    openKhung(x.id, true);
+  }
+  function delViec(vid) {
+    const x = findItem(khungOpen);
+    if (!x) return;
+    const snap = snapshot();
+    const sr = findSeries(x.sid);
+    const mau = sr && (sr.viecMau || []).find(t => t.id === vid);
+    if (mau) { sr.viecMau = sr.viecMau.filter(t => t.id !== vid); B.saveData(); }
+    else { const L = Object.assign({}, S.log[x.id]); L.viec = (L.viec || []).filter(v => v.id !== vid); if (!L.viec.length) L.viec = undefined; setEntry(x.id, L); }
+    render();
+    openKhung(x.id);
+    toast(mau ? 'Đã xóa "' + mau.ten + '" khỏi mọi buổi ' + x.ten : 'Đã xóa việc', undoTo(snap, () => openKhung(x.id)));
+  }
+  function khungAct(act, v) {
+    if (act === 'kv-tick') return tickViec(khungOpen, v);
+    if (act === 'kv-add') return addViec();
+    if (act === 'kv-del') return delViec(v);
+    if (act === 'kv-details') return openDetails(khungOpen);
+    if (act === 'kv-done') { const id = khungOpen; toggleDone(id); return openKhung(id); }
+    if (act === 'kv-open') return openKhung(openId);
   }
   function taskHtml(x) {
     return '<div class="' + stateCls(x, 'task') + '" style="' + styleOf(x) + '">' + checkBtn(x) +
       '<div class="tbody" data-open="' + esc(x.id) + '"><span class="tt">' + (x.quanTrong ? '<span class="star" aria-label="Quan trọng">★</span> ' : '') +
       esc(x.ten) + '</span>' + badgesFor(x) + noteLine(x) + '</div>' + actionBtns(x) + '</div>';
+  }
+  // Mép trên/dưới để kéo đổi giờ bắt đầu, giờ kết thúc
+  function rsHandles(x, px, top, bot) {
+    if (x.allDay) return '';
+    const id = esc(x.id);
+    return (top && px >= 34 ? '<span class="rs top" data-rs="top" data-id="' + id + '" aria-hidden="true"></span>' : '') +
+      (bot ? '<span class="rs bot" data-rs="bot" data-id="' + id + '" aria-hidden="true"></span>' : '');
+  }
+  // Gom các lịch chồng giờ nhau trong một ngày thành từng cụm
+  function clusters(list) {
+    const out = [];
+    list.slice().sort((a, b) => a.s - b.s || b.e - a.e).forEach(x => {
+      const c = out[out.length - 1];
+      if (c && x.s < c.e - 1e-9) { c.items.push(x); c.e = Math.max(c.e, x.e); } else out.push({ s: x.s, e: x.e, items: [x] });
+    });
+    return out;
+  }
+  function openStack(ids) {
+    const list = ids.split(',').map(findItem).filter(Boolean).sort((a, b) => a.s - b.s || a.e - b.e);
+    if (!list.length) return;
+    let h = head(list.length + ' lịch trùng giờ, ' + dayShort(list[0].date)) + '<div class="stacklist">' +
+      list.map(x => '<button class="stackrow' + (x.xong ? ' done' : '') + '" data-act="open-item" data-v="' + esc(x.id) + '" style="--c:' + x.mau + '"><i></i><b>' +
+        (x.xong ? '✓ ' : '') + esc(x.ten) + '</b><span>' + hm(x.s) + ' – ' + hm(x.e) + '</span></button>').join('') + '</div>' +
+      '<p class="fine">Chạm vào một lịch để xem chi tiết, dời hoặc sửa giờ.</p>';
+    openSheet(h);
   }
   const nowLine = () => '<div class="nowline" aria-label="Bây giờ ' + hm(nowH()) + '"><span>' + hm(nowH()) + '</span></div>';
   const weatherBlock = () => B.weather.cardHtml(wx, wxLoading);
@@ -245,29 +373,41 @@
     const from = half === 'sang' ? 0 : 12, to = from + 12, H = 56;
     const vis = visible().filter(x => x.date === ds);
     const tasks = vis.filter(x => x.allDay);
-    const lanesIn = vis.filter(x => !x.allDay && x.e > from && x.s < to)
+    const inWin = vis.filter(x => !x.allDay && x.e > from && x.s < to)
       .map(x => Object.assign({}, x, { os: x.s, oe: x.e, s: Math.max(from, x.s), e: Math.min(to, x.e) }));
+    const kh = inWin.filter(x => x.khung), lanesIn = inWin.filter(x => !x.khung);
     B.assignLanes(lanesIn);
     let h = '<div class="agenda">' + (ds === t ? weatherBlock() : '') +
       '<div class="seg halfseg" role="group" aria-label="Chọn buổi"><button data-half="sang" aria-pressed="' + (half === 'sang') + '">Sáng 0h – 12h</button>' +
       '<button data-half="chieu" aria-pressed="' + (half === 'chieu') + '">Chiều tối 12h – 24h</button></div>';
     const hs = B.health.dayStrip(ds);
     if (tasks.length || hs) h += '<div class="ditems" style="margin-bottom:12px">' + hs + tasks.map(taskHtml).join('') + '</div>';
-    h += '<div class="btl" style="height:' + (12 * H) + 'px">';
+    h += '<div class="btl" data-s="' + from + '" data-e="' + to + '" data-h="' + H + '" style="height:' + (12 * H) + 'px">';
     for (let k = from; k <= to; k++) {
       const top = (k - from) * H;
       h += '<div class="bhl" style="top:' + top + 'px"></div>' + (k < to ? '<span class="blabel" style="top:' + top + 'px">' + k + 'h</span>' : '');
     }
+    kh.forEach(x => {
+      const px = Math.max((x.e - x.s) * H - 2, 26), k = khungCount(x), l = khungList(x);
+      const lines = Math.max(0, Math.floor((px - 48) / 17));
+      h += '<div class="' + stateCls(x, 'bev') + ' khung" data-box="' + esc(x.id) + '" style="' + styleOf(x) + ';top:' + ((x.s - from) * H + 1) + 'px;height:' + px + 'px;left:46px;width:calc(100% - 50px)">' +
+        '<button class="evopen" data-kopen="' + esc(x.id) + '" aria-label="' + esc('Khung giờ ' + x.ten + ', ' + hm(x.os) + ' đến ' + hm(x.oe)) + '">' +
+        '<span class="t">▦ ' + (x.xong ? '✓ ' : '') + esc(x.ten) + '</span><span class="h">' + hm(x.os) + ' – ' + hm(x.oe) + (k.n ? ' · ' + k.d + '/' + k.n + ' việc' : '') + '</span>' +
+        (lines && l.length ? '<span class="kl">' + l.slice(0, lines).map(v => '<span class="' + (v.xong ? 'on' : '') + '">' + (v.xong ? '✓ ' : '○ ') + esc(v.ten) + '</span>').join('') + (l.length > lines ? '<span>+' + (l.length - lines) + ' việc</span>' : '') + '</span>' : '') +
+        '</button>' + rsHandles(x, px, x.os >= from, x.oe <= to) + '</div>';
+    });
+    const inKb = x => kh.some(k => k.s < x.e - 1e-9 && x.s < k.e - 1e-9);
     lanesIn.forEach(x => {
-      h += '<div class="' + stateCls(x, 'bev') + '" style="' + styleOf(x) + ';top:' + ((x.s - from) * H + 1) + 'px;height:' + Math.max((x.e - x.s) * H - 2, 26) +
-        'px;left:calc(46px + (100% - 50px) * ' + (x.lane / x.n) + ');width:calc((100% - 50px) / ' + x.n + ' - 4px)">' +
+      const px = Math.max((x.e - x.s) * H - 2, 26);
+      h += '<div class="' + stateCls(x, 'bev') + '" data-box="' + esc(x.id) + '" style="' + styleOf(x) + ';top:' + ((x.s - from) * H + 1) + 'px;height:' + px +
+        'px;left:calc(' + (inKb(x) ? 64 : 46) + 'px + (100% - ' + (inKb(x) ? 68 : 50) + 'px) * ' + (x.lane / x.n) + ');width:calc((100% - ' + (inKb(x) ? 68 : 50) + 'px) / ' + x.n + ' - 4px)">' +
         '<button class="evopen" data-open="' + esc(x.id) + '" aria-label="' + esc(x.ten + ', ' + hm(x.os) + ' đến ' + hm(x.oe) + (x.coGhiChu ? ', có ghi chú' : '')) + '">' +
         '<span class="t">' + (x.xong ? '✓ ' : '') + esc(x.ten) + '</span><span class="h">' + hm(x.os) + ' – ' + hm(x.oe) + (noteIcons(x) ? ' ' + noteIcons(x) : '') + '</span>' +
-        (x.thua ? '<span class="f">trùng giờ</span>' : '') + '</button></div>';
+        (x.thua ? '<span class="f">trùng giờ</span>' : '') + '</button>' + rsHandles(x, px, x.os >= from, x.oe <= to) + '</div>';
     });
     const nh = nowH();
     if (ds === t && nh >= from && nh < to) h += '<div class="now" style="top:' + ((nh - from) * H) + 'px;left:42px"><span>' + hm(nh) + '</span></div>';
-    if (!lanesIn.length) h += '<button class="addhere bempty" data-add="' + ds + '">Buổi này còn trống. Chạm để thêm lịch</button>';
+    if (!lanesIn.length && !kh.length) h += '<button class="addhere bempty" data-add="' + ds + '">Buổi này còn trống. Chạm để thêm lịch</button>';
     $('board').innerHTML = h + '</div></div>';
   }
 
@@ -277,8 +417,9 @@
     const timed = vis.filter(x => !x.allDay);
     let Smin = 7, Emax = 22;
     timed.forEach(x => { Smin = Math.min(Smin, Math.floor(x.s)); Emax = Math.max(Emax, Math.ceil(x.e)); });
-    const H = 48, tall = (Emax - Smin) * H, t = todayS(), nh = nowH();
-    B.assignLanes(timed);
+    const H = 56, tall = (Emax - Smin) * H, t = todayS(), nh = nowH();
+    const khungs = timed.filter(x => x.khung), normal = timed.filter(x => !x.khung);
+    B.assignLanes(normal);
     let h = '<div class="gridpad"><div class="grid-wrap"><div class="grid"><div class="gh corner"></div>';
     for (let i = 0; i < 7; i++) {
       const d = addDays(monday(), i), ds = ymd(d);
@@ -291,20 +432,45 @@
     h += '</div>';
     for (let i = 0; i < 7; i++) {
       const ds = ymd(addDays(monday(), i));
-      h += '<div class="col' + (ds === t ? ' today' : '') + '" data-drop="' + ds + '" data-s="' + Smin + '" data-h="' + H + '" style="height:' + tall + 'px">';
+      h += '<div class="col' + (ds === t ? ' today' : '') + '" data-drop="' + ds + '" data-s="' + Smin + '" data-e="' + Emax + '" data-h="' + H + '" style="height:' + tall + 'px">';
       for (let k = Smin + 1; k < Emax; k++) h += '<div class="hline" style="top:' + (k - Smin) * H + 'px"></div>';
-      timed.filter(x => x.date === ds).forEach(x => {
-        const flags = [];
-        if (x.thua) flags.push('trùng giờ');
-        if (x.daDoi) flags.push('đã dời');
-        const said = flags.slice();
-        if (x.ghiChu || x.anh.length) { said.push('có ghi chú'); flags.push(noteIcons(x)); }
-        h += '<div class="' + stateCls(x, 'ev') + '" style="' + styleOf(x) + ';top:' + ((x.s - Smin) * H + 1) + 'px;height:' + Math.max(dur(x) * H - 2, 22) +
-          'px;left:calc(' + (x.lane / x.n * 100) + '% + 3px);width:calc(' + (100 / x.n) + '% - 6px)">' +
-          '<button class="evopen" data-open="' + esc(x.id) + '" aria-label="' + esc(x.ten + ', ' + hm(x.s) + ' đến ' + hm(x.e) + (said.length ? ', ' + said.join(', ') : '')) + '">' +
-          '<span class="t">' + (x.xong ? '✓ ' : '') + esc(x.ten) + '</span><span class="h">' + hm(x.s) + '–' + hm(x.e) + '</span>' +
-          (flags.length ? '<span class="f">' + flags.join(', ') + '</span>' : '') + '</button>' +
-          '<button class="handle mini" data-drag="' + esc(x.id) + '" aria-label="Kéo để dời ' + esc(x.ten) + '">⋮</button></div>';
+      const dayK = khungs.filter(x => x.date === ds);
+      dayK.forEach(x => {   // khung giờ: một dải nền rộng cả cột, liệt kê việc bên trong
+        const px = Math.max(dur(x) * H - 2, 30), k = khungCount(x);
+        const lines = Math.max(0, Math.floor((px - 46) / 15));
+        const l = khungList(x);
+        h += '<div class="' + stateCls(x, 'ev') + ' khung" data-box="' + esc(x.id) + '" style="' + styleOf(x) + ';top:' + ((x.s - Smin) * H + 1) + 'px;height:' + px + 'px;left:3px;width:calc(100% - 6px)">' +
+          '<button class="evopen" data-kopen="' + esc(x.id) + '" aria-label="' + esc('Khung giờ ' + x.ten + ', ' + hm(x.s) + ' đến ' + hm(x.e) + (k.n ? ', xong ' + k.d + ' trên ' + k.n + ' việc' : '')) + '">' +
+          '<span class="t">▦ ' + (x.xong ? '✓ ' : '') + esc(x.ten) + '</span><span class="h">' + hm(x.s) + '–' + hm(x.e) + (k.n ? ' · ' + k.d + '/' + k.n : '') + '</span>' +
+          (lines && l.length ? '<span class="kl">' + l.slice(0, lines).map(v => '<span class="' + (v.xong ? 'on' : '') + '">' + (v.xong ? '✓ ' : '○ ') + esc(v.ten) + '</span>').join('') + (l.length > lines ? '<span>+' + (l.length - lines) + ' việc</span>' : '') + '</span>' : '') +
+          '</button><button class="handle mini" data-drag="' + esc(x.id) + '" aria-label="Kéo để dời ' + esc(x.ten) + '">⋮</button>' + rsHandles(x, px, true, true) + '</div>';
+      });
+      const inK = x => dayK.some(k => k.s < x.e - 1e-9 && x.s < k.e - 1e-9) ? 18 : 0;   // chừa mép trái để vẫn thấy khung bên dưới
+      clusters(normal.filter(x => x.date === ds)).forEach(cl => {
+        const n = Math.max(...cl.items.map(x => x.n));
+        if (n >= 3) {   // từ 3 lịch chồng nhau trở lên: gộp thành một khối cho dễ đọc
+          const px = Math.max((cl.e - cl.s) * H - 2, 50);
+          const ik = inK(cl);
+          h += '<div class="ev stack" style="top:' + ((cl.s - Smin) * H + 1) + 'px;height:' + px + 'px;left:' + (3 + ik) + 'px;width:calc(100% - ' + (6 + ik) + 'px)">' +
+            '<button class="evopen" data-stack="' + esc(cl.items.map(x => x.id).join(',')) + '" aria-label="' + cl.items.length + ' lịch trùng giờ từ ' + hm(cl.s) + ' đến ' + hm(cl.e) + '. Chạm để xem">' +
+            '<span class="t">' + cl.items.length + ' lịch trùng giờ</span><span class="h">' + hm(cl.s) + '–' + hm(cl.e) + '</span>' +
+            '<span class="dots">' + cl.items.slice(0, 8).map(x => '<i style="background:' + x.mau + '"></i>').join('') + '</span></button></div>';
+          return;
+        }
+        cl.items.forEach(x => {
+          const flags = [];
+          if (x.thua) flags.push('trùng giờ');
+          if (x.daDoi) flags.push(x.date === x.goc.date ? 'đổi giờ' : 'đã dời');
+          const said = flags.slice();
+          if (x.ghiChu || x.anh.length) { said.push('có ghi chú'); flags.push(noteIcons(x)); }
+          const px = Math.max(dur(x) * H - 2, 30), ik = inK(x);
+          h += '<div class="' + stateCls(x, 'ev') + (ik ? ' onk' : '') + '" data-box="' + esc(x.id) + '" style="' + styleOf(x) + ';top:' + ((x.s - Smin) * H + 1) + 'px;height:' + px +
+            'px;left:calc(' + ik + 'px + (100% - ' + ik + 'px) * ' + (x.lane / x.n) + ' + 3px);width:calc((100% - ' + ik + 'px) / ' + x.n + ' - 6px)">' +
+            '<button class="evopen" data-open="' + esc(x.id) + '" aria-label="' + esc(x.ten + ', ' + hm(x.s) + ' đến ' + hm(x.e) + (said.length ? ', ' + said.join(', ') : '')) + '">' +
+            '<span class="t">' + (x.xong ? '✓ ' : '') + esc(x.ten) + '</span><span class="h">' + hm(x.s) + '–' + hm(x.e) + '</span>' +
+            (flags.length ? '<span class="f">' + flags.join(', ') + '</span>' : '') + '</button>' +
+            '<button class="handle mini" data-drag="' + esc(x.id) + '" aria-label="Kéo để dời ' + esc(x.ten) + '">⋮</button>' + rsHandles(x, px, true, true) + '</div>';
+        });
       });
       if (ds === t && nh > Smin && nh < Emax) h += '<div class="now" style="top:' + (nh - Smin) * H + 'px"><span>' + hm(nh) + '</span></div>';
       h += '</div>';
@@ -427,6 +593,75 @@
     toast('Đã dời ' + x.ten + ' sang ' + dayShort(date) + (x.allDay ? '' : ', ' + hm(newS)), undoTo(snap));
   }
 
+  /* ---------- Kéo mép trên/dưới để đổi giờ ---------- */
+  function startResize(e, el) {
+    const x = findItem(el.dataset.id);
+    const box = el.closest('[data-box]'), area = el.closest('[data-h]');
+    if (!x || x.allDay || !box || !area || (e.button !== undefined && e.button !== 0)) return;
+    e.preventDefault(); e.stopPropagation();
+    rs = { x, edge: el.dataset.rs, box, pid: e.pointerId, sy: e.clientY, H: +area.dataset.h, from: +area.dataset.s, to: +area.dataset.e || 24,
+      s: x.s, e: x.e, ns: x.s, ne: x.e, moved: false, lbl: box.querySelector('.h'), lblText: box.querySelector('.h') ? box.querySelector('.h').textContent : '' };
+    try { el.setPointerCapture(e.pointerId); } catch (_) { /* bỏ qua */ }
+    box.classList.add('resizing');
+    document.body.classList.add('resizing');
+  }
+  function resizeMove(e) {
+    if (!rs || e.pointerId !== rs.pid) return;
+    e.preventDefault();
+    const d = Math.round((e.clientY - rs.sy) / rs.H * 4) / 4;   // bước 15 phút
+    if (d) rs.moved = true;
+    if (rs.edge === 'top') { rs.ns = Math.max(0, Math.min(rs.e - 0.25, rs.s + d)); rs.ne = rs.e; }
+    else { rs.ne = Math.min(24, Math.max(rs.s + 0.25, rs.e + d)); rs.ns = rs.s; }
+    const vs = Math.max(rs.ns, rs.from), ve = Math.min(rs.ne, rs.to);
+    rs.box.style.top = ((vs - rs.from) * rs.H + 1) + 'px';
+    rs.box.style.height = Math.max((ve - vs) * rs.H - 2, 22) + 'px';
+    if (rs.lbl) rs.lbl.textContent = hm(rs.ns) + ' – ' + hm(rs.ne) + ' (' + fmtMins(Math.round((rs.ne - rs.ns) * 60)) + ')';
+  }
+  const fmtMins = m => (m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? pad2(m % 60) : '') : m + ' phút');
+  const pad2 = n => String(n).padStart(2, '0');
+  function endResize(e, cancelled) {
+    if (!rs || (e && e.pointerId !== rs.pid)) return;
+    const r = rs;
+    rs = null;
+    document.body.classList.remove('resizing');
+    r.box.classList.remove('resizing');
+    if (cancelled || !r.moved || (Math.abs(r.ns - r.s) < 1e-9 && Math.abs(r.ne - r.e) < 1e-9)) {
+      if (r.lbl) r.lbl.textContent = r.lblText;
+      render();
+      if (!r.moved && !cancelled) toast('Giữ mép trên hoặc mép dưới của khung rồi kéo để đổi giờ');
+      return;
+    }
+    commitResize(r.x, r.ns, r.ne);
+  }
+  function commitResize(x, ns, ne) {
+    const snap = snapshot();
+    const sr = findSeries(x.sid);
+    const txt = hm(ns) + ' – ' + hm(ne);
+    if (sr && !x.lap) {   // lịch một lần: sửa luôn giờ gốc
+      sr.tu = hm(ns); sr.den = hm(ne);
+      B.saveData();
+      const L = Object.assign({}, S.log[x.id]); L.doiGio = undefined; L.dai = undefined; setEntry(x.id, L);
+      render();
+      toast('Đã đổi ' + x.ten + ' thành ' + txt, undoTo(snap));
+      return;
+    }
+    const L = Object.assign({}, S.log[x.id]);
+    const mins = Math.round((ne - ns) * 60);
+    L.doiGio = hm(ns) !== hm(x.goc.s) ? hm(ns) : undefined;
+    L.dai = mins !== Math.round(dur(x.goc) * 60) ? mins : undefined;
+    setEntry(x.id, L);
+    render();
+    toast('Đã đổi buổi ' + dayShort(x.date) + ' thành ' + txt, [undoTo(snap), { label: 'Áp cả chuỗi', fn: () => {
+      const s2 = snapshot();
+      const k = findSeries(x.sid);
+      if (!k) return;
+      k.tu = hm(ns); k.den = hm(ne);
+      const L2 = Object.assign({}, S.log[x.id]); L2.doiGio = undefined; L2.dai = undefined; setEntry(x.id, L2);
+      B.saveData(); render();
+      toast('Đã đổi giờ cả chuỗi ' + k.ten + ' thành ' + txt, undoTo(s2));
+    } }]);
+  }
+
   /* ---------- Kéo để dời ---------- */
   function startDrag(e, handle) {
     const x = findItem(handle.dataset.drag);
@@ -491,7 +726,7 @@
     if (!$('dlg').open) $('dlg').showModal();
     $('dlgBody').scrollTop = 0;
   }
-  function closeSheet() { discardImgDraft(); openId = null; formCtx = null; calDraft = null; if (B.health) B.health.reset(); if ($('dlg').open) $('dlg').close(); }
+  function closeSheet() { discardImgDraft(); openId = null; khungOpen = null; formCtx = null; calDraft = null; if (B.health) B.health.reset(); if ($('dlg').open) $('dlg').close(); }
 
   /* ---------- Ảnh đính kèm (dùng chung cho ghi chú và nhật ký sức khoẻ) ---------- */
   function startImgDraft(list) {
@@ -556,6 +791,7 @@
       (x.daDoi ? '<p>Lịch gốc: ' + dayShort(x.goc.date) + (x.allDay ? '' : ', ' + hm(x.goc.s) + ' – ' + hm(x.goc.e)) + '</p>' : '') +
       '</div><button class="close" data-act="close" aria-label="Đóng">&times;</button></div>';
     if (x.trung && x.trung.length) h += '<div class="warn">Trùng giờ với ' + x.trung.map(y => esc(y.ten) + ' ' + hm(y.s) + '–' + hm(y.e)).join(', ') + (x.thua ? '. Buổi này có ưu tiên thấp hơn.' : '.') + '</div>';
+    if (x.khung) { const k = khungCount(x); h += '<button class="kopenbtn" data-act="kv-open">▦ Việc trong khung giờ' + (k.n ? ' (' + k.d + '/' + k.n + ' xong)' : '') + '<span>›</span></button>'; }
     h += '<label class="bigtoggle"><input type="checkbox" id="fXong"' + (x.xong ? ' checked' : '') + '> Đã hoàn thành</label>' +
       '<fieldset><legend>Dời buổi này</legend><div class="quick">' +
       (x.allDay ? '' : '<button type="button" data-act="q" data-v="-30">Sớm 30 phút</button><button type="button" data-act="q" data-v="30">Muộn 30 phút</button>') +
@@ -570,7 +806,7 @@
       '<button data-act="skip">' + (x.boQua ? 'Hủy bỏ qua' : 'Bỏ qua buổi này') + '</button>' +
       (x.daDoi ? '<button data-act="reset">Trả về lịch gốc</button>' : '') +
       '<button data-act="edit-series">' + (x.lap ? 'Sửa cả chuỗi' : 'Sửa sự kiện') + '</button>' +
-      '<button class="danger" data-act="del-menu">Xóa…</button></div>' +
+      '<button class="danger" data-act="del-menu" aria-expanded="false" aria-controls="delBox">Xóa…</button></div>' +
       '<div class="delbox" id="delBox" hidden>' + (x.lap
         ? '<p>Xóa lịch lặp này:</p><button data-act="del-one">Chỉ buổi này</button><button data-act="del-follow">Buổi này và các buổi sau</button><button class="danger" data-act="del-all">Toàn bộ chuỗi lịch</button>'
         : '<button class="danger" data-act="del-all">Xóa sự kiện này</button>') + '<p class="fine">Sau khi xóa vẫn có nút Hoàn tác trong vài giây.</p></div>';
@@ -626,7 +862,7 @@
     if (!x) return;
     const snap = snapshot();
     const L = Object.assign({}, S.log[x.id]);
-    L.doiNgay = undefined; L.doiGio = undefined;
+    L.doiNgay = undefined; L.doiGio = undefined; L.dai = undefined;
     setEntry(x.id, L);
     closeSheet(); render();
     toast('Đã trả ' + x.ten + ' về lịch gốc', undoTo(snap));
@@ -668,10 +904,12 @@
     const f = sr ? {
       kind: sr.kind, ten: sr.ten, lich: sr.lich, date: sr.date, tu: sr.tu || hm(st), den: sr.den || hm(en),
       rep: repOf(sr), days: (sr.repeat && sr.repeat.days) || [parseDate(sr.date).getDay()], until: sr.until || '',
-      tuyChon: !!sr.tuyChon, quanTrong: !!sr.quanTrong, mau: sr.mau || ''
+      tuyChon: !!sr.tuyChon, quanTrong: !!sr.quanTrong, mau: sr.mau || '',
+      khung: !!sr.khung, viecMauText: (sr.viecMau || []).map(t => t.ten).join('\n')
     } : {
       kind: formCtx.kind || 'event', ten: '', lich: (B.CAL.viec ? 'viec' : S.data.calendars[0].id), date: ds, tu: hm(st), den: hm(Math.min(24, en)),
-      rep: 'none', days: [parseDate(ds).getDay()], until: '', tuyChon: false, quanTrong: false, mau: '', ghiChu: '', han: '', hanGio: ''
+      rep: 'none', days: [parseDate(ds).getDay()], until: '', tuyChon: false, quanTrong: false, mau: '', ghiChu: '', han: '', hanGio: '',
+      khung: !!formCtx.khung, viecMauText: ''
     };
     formCtx.f = f;
     if (!sr) startImgDraft([]); else discardImgDraft();
@@ -689,6 +927,8 @@
     if ($('aUntil')) f.until = v('aUntil');
     if ($('aOpt')) f.tuyChon = $('aOpt').checked;
     if ($('aQuan')) f.quanTrong = $('aQuan').checked;
+    if ($('aKhung')) f.khung = $('aKhung').checked;
+    if ($('aViecMau')) f.viecMauText = $('aViecMau').value;
     if ($('fNote')) Object.assign(f, readNote());
   }
   function drawForm() {
@@ -716,14 +956,23 @@
       if (f.rep !== 'none') h += '<label>Kết thúc vào ngày (để trống nếu lặp mãi)<input type="date" id="aUntil" value="' + esc(f.until) + '"></label>';
     }
     if (f.rep === 'weekdays') h += '<p class="fine">Lặp từ thứ 2 đến thứ 6, nghỉ thứ 7 và chủ nhật. Muốn chọn thứ khác thì bấm Hàng tuần.</p>';
+    if (f.kind === 'event') {
+      h += '<label class="bigtoggle"><input type="checkbox" id="aKhung" data-act="khung-toggle"' + (f.khung ? ' checked' : '') + '> ▦ Khung giờ: chứa các việc nhỏ cần làm bên trong (vd Đi làm)</label>';
+      if (f.khung) h += '<label>Việc lặp lại ở mọi buổi (mỗi dòng một việc, có thể để trống)<textarea id="aViecMau" rows="3" placeholder="Check email&#10;Chỉnh sửa hình">' + esc(f.viecMauText || '') + '</textarea></label>' +
+        '<p class="fine">Việc riêng của từng ngày thì thêm sau, bằng nút "+ Thêm việc" trên khung.</p>';
+    }
     if (f.kind === 'event') h += '<label class="bigtoggle"><input type="checkbox" id="aOpt"' + (f.tuyChon ? ' checked' : '') + '> Tùy chọn, không tính vào giờ kế hoạch</label>';
     else h += '<label class="bigtoggle"><input type="checkbox" id="aQuan"' + (f.quanTrong ? ' checked' : '') + '> Đánh dấu quan trọng ★</label>';
     h += '<div><span class="lab">Màu riêng cho mục này</span><div class="swatches">' + pal.map(c =>
       '<button type="button" class="sw' + (c ? '' : ' swnone') + '" data-act="mau" data-v="' + c + '" aria-pressed="' + ((f.mau || '') === c) + '" aria-label="' + (c ? 'Màu ' + c : 'Theo màu của lịch') + '"' +
-      (c ? ' style="--c:' + c + '"' : '') + '>' + (c ? '' : 'Theo lịch') + '</button>').join('') + '</div></div>';
+      (c ? ' style="--c:' + c + '"' : '') + '>' + (c ? '' : 'Theo lịch') + '</button>').join('') +
+      '<label class="sw swcustom" aria-label="Chọn màu bất kỳ"><input type="color" id="aColor" value="' + (isHex(f.mau) ? f.mau : '#DA95AA') + '"></label></div>' +
+      B.theme.moreHtml('mau', f.mau, pal) + '</div>';
     if (!edit) h += noteBox(f, f.rep !== 'none' ? 'Với lịch lặp, ghi chú gắn vào buổi đầu tiên. Buổi nào cần ghi chú riêng thì mở buổi đó ra thêm.' : '');
     h += '<p class="err" id="fErr" role="alert"></p><div class="actions"><button class="primary" data-act="form-save">' + (edit ? 'Lưu thay đổi' : 'Thêm vào lịch') + '</button></div>';
     openSheet(h);
+    const ac = $('aColor');
+    if (ac) ac.addEventListener('input', () => { readForm(); formCtx.f.mau = ac.value.toUpperCase(); drawForm(); });
   }
   function saveForm() {
     readForm();
@@ -751,6 +1000,12 @@
     sr.tu = f.kind === 'event' ? f.tu : null; sr.den = f.kind === 'event' ? f.den : null;
     sr.tuyChon = f.kind === 'event' && f.tuyChon; sr.quanTrong = f.kind === 'task' && f.quanTrong;
     sr.mau = isHex(f.mau) ? f.mau : null;
+    sr.khung = f.kind === 'event' && !!f.khung;
+    if (sr.khung) {
+      const old = sr.viecMau || [];
+      const names = [...new Set(String(f.viecMauText || '').split('\n').map(t => t.trim()).filter(Boolean))].slice(0, 30);
+      sr.viecMau = names.map(n => old.find(t => t.ten === n) || { id: 'v' + u.uid(), ten: n.slice(0, 80) });
+    } else { delete sr.khung; delete sr.viecMau; }
     B.saveData();
     if (!edit) {
       const anh = commitImgDraft();
@@ -770,6 +1025,7 @@
     readForm();
     const f = formCtx.f;
     if (act === 'kind') f.kind = v;
+    if (act === 'khung-toggle') { /* readForm đã đọc ô tick, chỉ cần vẽ lại */ }
     if (act === 'rep') { f.rep = v; if (v === 'weekdays') f.days = WORKDAYS.slice(); if ((v === 'weekly' || v === 'biweekly') && !f.days.length && f.date) f.days = [parseDate(f.date).getDay()]; }
     if (act === 'day') { const d = +v; f.days = f.days.includes(d) ? f.days.filter(x => x !== d) : f.days.concat(d); }
     if (act === 'mau') f.mau = v;
@@ -793,7 +1049,7 @@
       }
     });
     h += '</div><p class="ftotal">Tổng giờ trống: <b>' + fmtDur(r.free) + '</b></p>' +
-      '<p class="fine">Đang xem từ ' + hm(r.from) + ' đến ' + hm(r.to) + '. Đổi khung này trong ⋯ → Miu và cài đặt.</p>';
+      '<p class="fine">Đang xem từ ' + hm(r.from) + ' đến ' + hm(r.to) + '. Đổi khung này trong ⋯ → Friday và cài đặt.</p>';
     openSheet(h);
   }
 
@@ -830,11 +1086,11 @@
     const n = c.id ? S.data.series.filter(s => s.lich === c.id).length : 0;
     let h = head(c.id ? 'Sửa lịch ' + esc(B.CAL[c.id] ? B.CAL[c.id].ten : c.ten) : 'Tạo lịch mới') +
       '<label>Tên lịch<input type="text" id="cTen" maxlength="40" value="' + esc(c.ten) + '" placeholder="Gia đình"></label>' +
-      '<div><span class="lab">Màu chính</span><div class="swatches">' + sw('cal-mau', c.mau) + '<label class="sw swcustom" aria-label="Chọn màu khác"><input type="color" id="cColor" value="' + c.mau + '"></label></div></div>' +
+      '<div><span class="lab">Màu chính</span><div class="swatches">' + sw('cal-mau', c.mau) + '<label class="sw swcustom" aria-label="Chọn màu bất kỳ"><input type="color" id="cColor" value="' + c.mau + '"></label></div>' + th.moreHtml('cal-mau', c.mau, pal) + '</div>' +
       '<div><span class="lab">Kiểu tô thẻ</span><div class="seg three" role="group" aria-label="Kiểu tô"><button type="button" data-act="cal-fill" data-v="color" aria-pressed="' + (c.fill === 'color') + '">Màu đơn</button>' +
       '<button type="button" data-act="cal-fill" data-v="gradient" aria-pressed="' + (c.fill === 'gradient') + '">Gradient</button>' +
       '<button type="button" data-act="cal-fill" data-v="image" aria-pressed="' + (c.fill === 'image') + '">Ảnh</button></div></div>';
-    if (c.fill === 'gradient') h += '<div><span class="lab">Màu thứ hai</span><div class="swatches">' + sw('cal-mau2', c.mau2) + '</div></div>';
+    if (c.fill === 'gradient') h += '<div><span class="lab">Màu thứ hai</span><div class="swatches">' + sw('cal-mau2', c.mau2) + '</div>' + th.moreHtml('cal-mau2', c.mau2, pal) + '</div>';
     if (c.fill === 'image') h += '<div class="imgrow"><button data-act="cal-img">' + (c.imageId && B.images[c.imageId] ? 'Đổi ảnh' : 'Chọn ảnh từ máy') + '</button>' +
       (c.imageId ? '<button data-act="cal-img-remove">Bỏ ảnh</button>' : '') + '<span class="fine">Ảnh được thu nhỏ trước khi lưu.</span></div>';
     h += '<div><span class="lab">Xem trước</span><div class="card preview" style="' + preview + '"><span class="check" aria-hidden="true"></span><div class="cbody"><div class="ct">' +
@@ -895,9 +1151,26 @@
   function openTheme() {
     const s = S.settings, th = B.theme;
     const mode = th.resolvedMode(s);
+    const glass = s.layout === 'glass', g = s.glass;
+    const segBtns = (act, obj, cur) => Object.entries(obj).map(([k, v]) => '<button data-act="' + act + '" data-v="' + k + '" aria-pressed="' + (String(cur) === String(k)) + '">' + v + '</button>').join('');
     let h = head('Giao diện') +
-      '<div><span class="lab">Chế độ</span><div class="seg three">' + Object.entries(th.MODES).map(([k, v]) => '<button data-act="t-mode" data-v="' + k + '" aria-pressed="' + (s.mode === k) + '">' + v + '</button>').join('') + '</div></div>' +
-      '<div><span class="lab">Chủ đề màu</span><div class="themes">' + Object.entries(th.THEMES).map(([k, t]) =>
+      '<div><span class="lab">Kiểu giao diện</span><div class="seg">' + segBtns('t-layout', { chuan: 'Chuẩn', glass: 'Kính gradient' }, glass ? 'glass' : 'chuan') + '</div></div>' +
+      '<div><span class="lab">Chế độ</span><div class="seg three">' + Object.entries(th.MODES).map(([k, v]) => '<button data-act="t-mode" data-v="' + k + '" aria-pressed="' + (s.mode === k) + '">' + v + '</button>').join('') + '</div></div>';
+    if (glass) {
+      h += '<div class="gpanel"><span class="lab">Bộ màu kính</span><div class="themes">' + Object.entries(th.GLASS).map(([k, p]) =>
+          '<button class="themebtn" data-act="t-gpre" data-v="' + k + '" aria-pressed="' + (g.preset === k) + '"><i style="background:linear-gradient(135deg,' + p.c.join(',') + ')"></i>' + p.ten + '</button>').join('') + '</div>' +
+        '<span class="lab">Tự chọn 3 màu gradient</span><div class="gcols">' + ['c1', 'c2', 'c3'].map((k, i) =>
+          '<label class="gcol"><span class="gsw" id="gsw-' + k + '" style="background:' + g[k] + '"><input type="color" data-gcol="' + k + '" value="' + g[k] + '" aria-label="Màu gradient ' + (i + 1) + '"></span><span>Màu ' + (i + 1) + '</span><code id="gcode-' + k + '">' + g[k] + '</code></label>').join('') + '</div>' +
+        '<label>Độ trong của kính: <output id="tGaOut">' + g.a + '%</output><input type="range" id="tGa" min="20" max="85" step="5" value="' + g.a + '"></label>' +
+        '<div><span class="lab">Thẻ lịch</span><div class="seg">' + segBtns('t-gthe', { kinh: 'Kính theo màu lịch', dac: 'Màu đặc' }, g.the === 'dac' ? 'dac' : 'kinh') + '</div></div>' +
+        '<button class="linkbtn" data-act="t-gpal">Đổi màu các lịch theo bộ màu kính</button></div>';
+    }
+    h += '<div><span class="lab">Phông chữ</span><div class="seg">' + segBtns('t-font', { manrope: 'Manrope', bevn: 'Be Vietnam Pro' }, th.FONTS[s.font] ? s.font : 'manrope') + '</div></div>' +
+      '<div><span class="lab">Chữ chính: tiêu đề, tên lịch, nút</span><div class="seg three">' + segBtns('t-wh', th.W_HEAD, th.W_HEAD[s.wHead] ? s.wHead : 700) + '</div></div>' +
+      '<div><span class="lab">Chữ phụ: giờ, mô tả, ghi chú</span><div class="seg three">' + segBtns('t-wb', th.W_BODY, th.W_BODY[s.wBody] ? s.wBody : 400) + '</div></div>' +
+      '<div class="fontprev"><b>Đi làm · Chỉnh sửa hình</b><span>09:00 – 17:30 · hạn hôm nay 23:55</span></div>';
+    if (glass) h += '<p class="fine">Đang dùng kiểu kính gradient nên chủ đề màu và hình nền bên dưới tạm không áp dụng. Ảnh nền riêng vẫn dùng được.</p>';
+    h += '<div' + (glass ? ' class="dim"' : '') + '><span class="lab">Chủ đề màu</span><div class="themes">' + Object.entries(th.THEMES).map(([k, t]) =>
         '<button class="themebtn" data-act="t-theme" data-v="' + k + '" aria-pressed="' + (s.theme === k) + '"><i style="background:' +
         (t.grad ? 'linear-gradient(135deg,' + t.a1 + ',' + t.a2 + ')' : 'linear-gradient(90deg,' + t.a1 + ' 50%,' + t.a2 + ' 50%)') + '"></i>' + t.ten + '</button>').join('') + '</div>' +
       '<button class="linkbtn" data-act="t-pal">Áp màu của chủ đề này cho các lịch</button></div>' +
@@ -913,6 +1186,20 @@
     const r = $('tRadius');
     r.addEventListener('input', () => { S.settings.radius = +r.value; $('tRadOut').textContent = r.value + 'px'; B.theme.apply(); });
     r.addEventListener('change', () => B.saveSettings());
+    const ga = $('tGa');
+    if (ga) {
+      ga.addEventListener('input', () => { S.settings.glass.a = +ga.value; $('tGaOut').textContent = ga.value + '%'; B.theme.apply(); });
+      ga.addEventListener('change', () => B.saveSettings());
+    }
+    document.querySelectorAll('[data-gcol]').forEach(inp => {
+      inp.addEventListener('input', () => {
+        const k = inp.dataset.gcol, v = inp.value.toUpperCase();
+        S.settings.glass[k] = v; S.settings.glass.preset = null;
+        $('gsw-' + k).style.background = v; $('gcode-' + k).textContent = v;
+        B.theme.apply();
+      });
+      inp.addEventListener('change', () => { B.saveSettings(); render(); openTheme(); });
+    });
   }
   function themeAct(act, v) {
     const s = S.settings;
@@ -920,6 +1207,19 @@
     if (act === 't-theme') s.theme = v;
     if (act === 't-bg') s.bg = v;
     if (act === 't-border') s.border = v;
+    if (act === 't-layout') s.layout = v === 'glass' ? 'glass' : 'chuan';
+    if (act === 't-gpre') { const p = B.theme.GLASS[v]; if (p) { s.glass.preset = v; s.glass.c1 = p.c[0]; s.glass.c2 = p.c[1]; s.glass.c3 = p.c[2]; } }
+    if (act === 't-gthe') s.glass.the = v === 'dac' ? 'dac' : 'kinh';
+    if (act === 't-font') s.font = v;
+    if (act === 't-wh') s.wHead = +v;
+    if (act === 't-wb') s.wBody = +v;
+    if (act === 't-gpal') {
+      const snap = snapshot(), m = B.theme.mix, g = s.glass;
+      const pal = [g.c1, g.c2, g.c3, m(g.c1, g.c2, .5), m(g.c2, g.c3, .5), m(g.c1, g.c3, .5), m(g.c2, '#FFFFFF', .35), m(g.c3, '#FFFFFF', .35)];
+      S.data.calendars.forEach((c, i) => { c.mau = pal[i % pal.length]; });
+      B.saveData();
+      toast('Đã đổi màu các lịch theo bộ màu kính', undoTo(snap));
+    }
     if (act === 't-bgdel') { B.idb.del('bg'); s.bg = 'theme'; }
     if (act === 't-bgimg') { if (B.images.bg) s.bg = 'image'; else { pickImage('bg'); return; } }
     if (act === 't-pal') {
@@ -950,7 +1250,7 @@
         } catch (e) { bad++; }
       }
       drawThumbs();
-      if (files.length > room) toast('Mỗi ghi chú tối đa ' + MAX_IMG + ' ảnh, Miu chỉ lấy ' + Math.max(0, room) + ' ảnh đầu');
+      if (files.length > room) toast('Giới hạn ' + MAX_IMG + ' ảnh mỗi ghi chú. Friday đã lấy ' + Math.max(0, room) + ' ảnh đầu');
       else if (bad) toast('Có ' + bad + ' ảnh không đọc được');
       return;
     }
@@ -970,18 +1270,18 @@
     } catch (e) { toast('Không đọc được ảnh này. Thử một ảnh JPG hoặc PNG khác.'); }
   }
 
-  /* ---------- Miu và cài đặt ---------- */
+  /* ---------- Friday và cài đặt ---------- */
   function openSettings() {
     const s = S.settings;
     const hours = (sel, max) => Array.from({ length: max + 1 }, (_, i) => '<option value="' + i + '"' + (+sel === i ? ' selected' : '') + '>' + u.pad(i) + ':00</option>').join('');
-    let h = head('Miu và cài đặt') +
-      '<label>Tên Miu gọi bạn<input type="text" id="sTen" maxlength="24" value="' + esc(s.ten) + '"></label>' +
-      '<div><span class="lab">Miu xuất hiện</span><div class="seg four">' + Object.entries(B.miu.FREQ_LABEL).map(([k, v]) => '<button data-act="s-freq" data-v="' + k + '" aria-pressed="' + (s.miu.freq === k) + '">' + v + '</button>').join('') + '</div></div>' +
-      '<button data-act="s-summon">Gọi Miu ra thử</button>' +
-      '<label class="bigtoggle"><input type="checkbox" id="sRemOn"' + (s.remind.on ? ' checked' : '') + '> Miu nhắc lịch sắp tới, lời nhắc sức khoẻ và ghi chú đến hạn</label>' +
+    let h = head('Friday và cài đặt') +
+      '<label>Friday gọi bạn là<input type="text" id="sTen" maxlength="24" value="' + esc(s.ten) + '"></label>' +
+      '<div><span class="lab">Tần suất Friday xuất hiện</span><div class="seg four">' + Object.entries(B.miu.FREQ_LABEL).map(([k, v]) => '<button data-act="s-freq" data-v="' + k + '" aria-pressed="' + (s.miu.freq === k) + '">' + v + '</button>').join('') + '</div></div>' +
+      '<button data-act="s-summon">Gọi Friday kiểm tra</button>' +
+      '<label class="bigtoggle"><input type="checkbox" id="sRemOn"' + (s.remind.on ? ' checked' : '') + '> Friday nhắc lịch sắp tới, lời nhắc sức khoẻ và ghi chú đến hạn</label>' +
       '<label>Nhắc lịch trước<select id="sLead">' + [5, 10, 15, 30, 60].map(m => '<option value="' + m + '"' + (+s.remind.lead === m ? ' selected' : '') + '>' + m + ' phút</option>').join('') + '</select></label>' +
-      '<p class="fine">Miu chỉ nhắc được khi app đang mở. Muốn điện thoại reo cả khi app đóng, tải file .ics trong ⋯ và trong Sức khoẻ → Lời nhắc.</p>' +
-      '<label>Câu nhắc của Miu (mỗi dòng một câu, {ten} sẽ được thay bằng tên của bạn)<textarea id="sLines" rows="7">' + esc(s.miu.lines.join('\n')) + '</textarea></label>' +
+      '<p class="fine">Friday chỉ nhắc được khi app đang mở. Muốn điện thoại reo cả khi app đóng, tải file .ics trong ⋯ và trong Sức khoẻ → Lời nhắc.</p>' +
+      '<label>Câu nhắc của Friday (mỗi dòng một câu, {ten} sẽ được thay bằng tên của bạn)<textarea id="sLines" rows="7">' + esc(s.miu.lines.join('\n')) + '</textarea></label>' +
       '<label>Câu chúc ở màn chào (mỗi dòng một câu)<textarea id="sWishes" rows="5">' + esc(s.wishes.join('\n')) + '</textarea></label>' +
       '<button class="linkbtn" data-act="s-defaults">Khôi phục các câu mặc định</button>' +
       '<div><span class="lab">Khung xem giờ trống</span><div class="fields"><label>Từ<select id="sFrom">' + hours(s.free.from, 23) + '</select></label><label>Đến<select id="sTo">' + hours(s.free.to, 24) + '</select></label></div></div>' +
@@ -993,9 +1293,9 @@
     const from = +$('sFrom').value, to = +$('sTo').value;
     const lines = $('sLines').value.split('\n').map(x => x.trim()).filter(Boolean);
     const wishes = $('sWishes').value.split('\n').map(x => x.trim()).filter(Boolean);
-    if (!ten) return err('Nhập tên để Miu gọi.');
+    if (!ten) return err('Nhập tên để Friday xưng hô.');
     if (to <= from) return err('Giờ kết thúc khung xem phải sau giờ bắt đầu.');
-    if (!lines.length) return err('Cần ít nhất một câu nhắc cho Miu.');
+    if (!lines.length) return err('Cần ít nhất một câu nhắc cho Friday.');
     if (!wishes.length) return err('Cần ít nhất một câu chúc.');
     Object.assign(S.settings, { ten, free: { from, to }, wishes });
     S.settings.remind = { on: $('sRemOn').checked, lead: +$('sLead').value || 15 };
@@ -1031,8 +1331,13 @@
       case 'health': return '<div class="dhealth"><span>😣</span><span>😕</span><span>😐</span><span class="on">🙂</span><span>😄</span></div><div class="dwx"><b>Nhật ký hôm nay</b>Ngủ 7h, hơi mỏi vai<span>Viêm dạ dày · đang theo dõi</span></div>';
       case 'remind': return '<div class="hrems"><span class="hchip done"><span>✓</span><b>07:30</b>Uống thuốc dạ dày</span><span class="hchip"><span>🏃</span><b>18:00</b>Chạy bộ 30 phút</span></div><div class="dmiu">"' + esc(fill('💊 {ten} ơi, 20:00 rồi: Uống thuốc dạ dày.')) + '"<b>Xong rồi</b></div>';
       case 'weekdays': return '<div class="dviews">' + ['Không lặp', 'Hàng ngày', 'T2 – T6', 'Hàng tuần'].map((v, i) => '<span' + (i === 2 ? ' class="on"' : '') + '>' + v + '</span>').join('') + '</div>' + mc(pal[1], '09:00 – 17:30, Đi làm');
+      case 'glass': return '<div class="dglass"><i style="background:linear-gradient(135deg,#38BDF8,#6366F1)"></i><i style="background:linear-gradient(135deg,#FDA4AF,#F472B6)"></i><i style="background:linear-gradient(135deg,#DCE07E,#2B8A5A)"></i></div><div class="fontprev"><b>Manrope Bold</b><span>Manrope Regular cho chữ phụ</span></div>';
+      case 'khung': return '<div class="dmc dkhung" style="--c:' + pal[1] + ';--ci:' + u.inkFor(pal[1]) + '"><b>▦ Đi làm</b> 09:00 – 17:30 · 1/3 việc<span>✓ Check email</span><span>○ Chỉnh sửa hình</span><span>○ Gửi báo cáo</span></div>';
+      case 'friday': return '<div class="dfri"><div class="dfri-bot">' + B.miu.SVG + '</div><div class="dmiu">"Hệ thống sẵn sàng. Hôm nay có 3 việc trong khung Đi làm. Đề xuất: xử lý Chỉnh sửa hình trước 11:00."</div></div>';
+      case 'resize': return '<div class="dmc dres" style="--c:' + pal[1] + ';--ci:' + u.inkFor(pal[1]) + '">09:00 – 11:30 (2h30)<span class="dbar"></span></div><div class="dfree">Kéo mép dưới xuống để kéo dài, kéo lên để rút ngắn</div>';
+      case 'deadline': return '<div class="dmc dnote" style="--c:' + pal[0] + ';--ci:' + u.inkFor(pal[0]) + '">BADM2331 (KT Chương 2)<span class="badge soon">hạn hôm nay 23:55</span></div><div class="dmc dnote" style="--c:' + pal[2] + ';--ci:' + u.inkFor(pal[2]) + '">MARK03032 (KT Chương 2)<span class="badge soon">hạn hôm nay 23:55</span></div>';
       case 'import': return '<div class="dwx"><b>📅 work.ics</b>Google Calendar · 24 sự kiện<span>12 lịch lặp lại, 10 một lần, 2 cả ngày</span></div>' + mc(pal[1], '09:00 – 10:00, Họp team');
-      case 'miu': return '<div class="dmiu">"' + esc(fill('Ngồi lâu rồi đó {ten}, đứng dậy vươn vai chút đi.')) + '"<b>Con mèo này cút đi</b></div>';
+      case 'miu': return '<div class="dmiu">"' + esc(fill('Phát hiện bạn đã ngồi liên tục khá lâu. Đề xuất: đứng dậy vươn vai 2 phút, {ten}.')) + '"<b>Tạm tắt Friday 2 giờ</b></div>';
       default: return '';
     }
   }
@@ -1090,6 +1395,12 @@
       else if (action === 'health') B.health.open('homnay');
       else if (action === 'health-nhac') B.health.open('nhac');
       else if (action === 'import') B.imp.pick();
+      else if (action === 'week') setView('tuan');
+      else if (action === 'khung') {
+        const t = new Date();
+        const k = B.instancesBetween(t, addDays(t, 7)).filter(x => x.khung).sort((a, b) => a.date.localeCompare(b.date) || a.s - b.s)[0];
+        if (k) { cursor = parseDate(k.date); setView('ngay'); scrollToDate(k.date, true); setTimeout(() => openKhung(k.id, true), 350); } else openForm({ khung: true });
+      }
     });
   }
 
@@ -1100,12 +1411,12 @@
     const timed = list.filter(x => !x.allDay).sort((a, b) => a.s - b.s);
     const nh = nowH();
     const exam = timed.find(x => /thi/i.test(x.ten) && x.e > nh);
-    if (exam) return (exam.s >= 17 ? 'Tối nay' : 'Hôm nay') + ' có ' + exam.ten + ' lúc ' + hm(exam.s) + ', cố lên';
+    if (exam) return (exam.s >= 17 ? 'Tối nay' : 'Hôm nay') + ' có ' + exam.ten + ' lúc ' + hm(exam.s) + '. Chuẩn bị sẵn sàng';
     const clash = timed.filter(x => x.thua).length;
-    if (clash) return 'Hôm nay có ' + clash + ' buổi trùng giờ, nhớ xem lại nha';
-    if (!timed.length) return list.length ? 'Hôm nay có ' + list.length + ' việc cần làm' : 'Hôm nay chưa có lịch nào, tận hưởng nha';
+    if (clash) return 'Phát hiện ' + clash + ' buổi trùng giờ hôm nay. Cần kiểm tra lại';
+    if (!timed.length) return list.length ? 'Hôm nay có ' + list.length + ' việc cần làm' : 'Hôm nay trống lịch. Toàn bộ thời gian khả dụng';
     const next = timed.find(x => x.s >= nh);
-    return 'Hôm nay có ' + timed.length + ' buổi' + (next ? ', tiếp theo là ' + next.ten + ' lúc ' + hm(next.s) : ', đã qua hết rồi');
+    return 'Hôm nay có ' + timed.length + ' buổi' + (next ? '. Tiếp theo: ' + next.ten + ' lúc ' + hm(next.s) : '. Đã hoàn tất lịch trong ngày');
   }
   function showSplash() {
     const h = new Date().getHours();
@@ -1141,7 +1452,7 @@
     if (!drag && (view === 'ngay' || view === 'buoi')) render();
   }
 
-  /* ---------- Bối cảnh cho Miu ---------- */
+  /* ---------- Bối cảnh cho Friday ---------- */
   B.miuContext = () => {
     const t = new Date();
     const list = B.instancesBetween(t, t).filter(x => !x.allDay && !x.boQua);
@@ -1152,7 +1463,7 @@
       rain: B.weather.isRainy(wx)
     };
   };
-  function isBusy() { return !!drag || $('dlg').open || $('menu').open || $('tour').open || $('lb').open || !$('splash').hidden; }
+  function isBusy() { return !!drag || !!rs || $('dlg').open || $('menu').open || $('tour').open || $('lb').open || !$('splash').hidden; }
   B.isBusyUI = isBusy;
 
   /* ---------- Sao lưu ---------- */
@@ -1211,7 +1522,13 @@
     if (act === 'skip') return toggleSkip();
     if (act === 'reset') return resetMove();
     if (act === 'q' || act === 'qd') return quickAdjust(b);
-    if (act === 'del-menu') { const box = $('delBox'); box.hidden = !box.hidden; return; }
+    if (act === 'del-menu') {   // hiện các nút xóa và cuộn tới, vì chúng nằm cuối bảng, dễ bị khuất dưới mép màn hình
+      const box = $('delBox');
+      box.hidden = !box.hidden;
+      b.setAttribute('aria-expanded', String(!box.hidden));
+      if (!box.hidden) requestAnimationFrame(() => { box.scrollIntoView({ block: 'end', behavior: reduceMotion ? 'auto' : 'smooth' }); const f = box.querySelector('button'); if (f) f.focus({ preventScroll: true }); });
+      return;
+    }
     if (act === 'del-one') return deleteItem('one');
     if (act === 'del-follow') return deleteItem('follow');
     if (act === 'del-all') return deleteItem('all');
@@ -1239,6 +1556,9 @@
     if (act === 's-summon') { closeSheet(); setTimeout(() => B.miu.maybeShow(true), 350); return; }
     if (act === 's-defaults') { $('sLines').value = B.DEFAULTS.MIU_LINES.join('\n'); $('sWishes').value = B.DEFAULTS.WISHES.join('\n'); return; }
     if (act === 's-save') return saveSettingsForm();
+    if (act === 'open-item') return openDetails(v);
+    if (act.indexOf('kv-') === 0) return khungAct(act, v);
+    if (act === 'khung-toggle') return formAct(act, v);
     if (act === 'tour') { const ver = LOG().find(x => x.version === v); closeSheet(); if (ver) openTour([ver]); }
   }
 
@@ -1286,10 +1606,18 @@
       if (view === 'ngay') { renderStrip(); scrollToDate(b.dataset.jump, true); } else render();
     });
     $('board').addEventListener('click', e => {
+      const vt = e.target.closest('[data-vtick]');
+      if (vt) { const [iid, vid] = vt.dataset.vtick.split('|'); return tickViec(iid, vid); }
+      const ka = e.target.closest('[data-kadd]');
+      if (ka) return openKhung(ka.dataset.kadd, true);
+      const ko = e.target.closest('[data-kopen]');
+      if (ko) return openKhung(ko.dataset.kopen);
       const tick = e.target.closest('[data-tick]');
       if (tick) return toggleDone(tick.dataset.tick);
       const ht = e.target.closest('[data-htick]');
-      if (ht) { const on = B.health.toggle(ht.dataset.htick); render(); if (on) toast('Giỏi lắm ' + S.settings.ten + '!'); return; }
+      if (ht) { const on = B.health.toggle(ht.dataset.htick); render(); if (on) toast('Đã ghi nhận hoàn thành. Tốt lắm, ' + S.settings.ten + '.'); return; }
+      const stk = e.target.closest('[data-stack]');
+      if (stk) return openStack(stk.dataset.stack);
       const add = e.target.closest('[data-add]');
       if (add) return openForm({ date: add.dataset.add });
       const hf = e.target.closest('[data-half]');
@@ -1303,7 +1631,7 @@
         const a = w.dataset.wx;
         if (a === 'retry') loadWeather(true);
         if (a === 'default') { B.weather.useDefault(); loadWeather(true); }
-        if (a === 'locate') B.weather.locate().then(() => loadWeather(true)).catch(er => toast(er.message + '. Miu dùng TP.HCM nha.'));
+        if (a === 'locate') B.weather.locate().then(() => loadWeather(true)).catch(er => toast(er.message + '. Friday dùng vị trí mặc định: TP.HCM.'));
         return;
       }
       const open = e.target.closest('[data-open]');
@@ -1313,13 +1641,21 @@
       const h = e.target.closest('[data-drag]');
       if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDetails(h.dataset.drag); }
     });
-    document.addEventListener('pointerdown', e => { const h = e.target.closest('[data-drag]'); if (h) startDrag(e, h); });
+    document.addEventListener('pointerdown', e => {
+      const r = e.target.closest('[data-rs]');
+      if (r) return startResize(e, r);
+      const h = e.target.closest('[data-drag]'); if (h) startDrag(e, h);
+    });
+    document.addEventListener('pointermove', resizeMove, { passive: false });
+    document.addEventListener('pointerup', e => endResize(e, false));
+    document.addEventListener('pointercancel', e => endResize(e, true));
     document.addEventListener('pointermove', dragMove, { passive: false });
     document.addEventListener('pointerup', e => endDrag(e, false));
     document.addEventListener('pointercancel', e => endDrag(e, true));
     document.addEventListener('contextmenu', e => { if (e.target.closest('[data-drag]')) e.preventDefault(); });
 
     $('dlgBody').addEventListener('click', onSheetClick);
+    $('dlgBody').addEventListener('keydown', e => { if (e.target.id === 'kTen' && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addViec(); } });
     $('dlgBody').addEventListener('input', () => { const el = $('fErr'); if (el) el.textContent = ''; });
     $('dlg').addEventListener('click', e => { if (e.target === $('dlg')) closeSheet(); });
     $('dlg').addEventListener('close', () => { openId = null; discardImgDraft(); });
@@ -1377,6 +1713,8 @@
   /* ---------- Khởi động ---------- */
   function init() {
     S = B.load();
+    const goiMoi = B.goi ? B.goi.apply() : false;   // gói lịch thêm sẵn, chạy một lần
+    if (goiMoi) setTimeout(() => toast('Friday đã thêm lịch: Đi làm, Tự học, Popping và 23 deadline học kỳ 2611.'), 2600);
     B.health.load();
     hidden = new Set(S.settings.hidden);
     view = S.settings.view && VIEWS[S.settings.view] ? S.settings.view : (narrow ? 'ngay' : 'tuan');

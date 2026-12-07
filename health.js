@@ -188,7 +188,7 @@
     Object.keys(e).forEach(k => { if (!e[k]) delete e[k]; });
     if (Object.keys(e).length) H.nhatKy[day] = e; else delete H.nhatKy[day];
     save();
-    B.ui.toast(Object.keys(e).length ? 'Đã lưu nhật ký ' + dayShort(day) : 'Nhật ký trống nên Miu không lưu');
+    B.ui.toast(Object.keys(e).length ? 'Đã lưu nhật ký ' + dayShort(day) : 'Nhật ký trống. Friday không lưu bản ghi rỗng');
     B.ui.render();
     tab = 'homnay';
     draw();
@@ -233,7 +233,7 @@
     h += '<div><span class="lab">Lời nhắc của bệnh này</span>' + (nhac.length ? '<div class="callist">' + nhac.map(n =>
       '<button class="menuitem" data-act="h-nhac-edit" data-v="' + esc(n.id) + '">' + ico(n) + ' ' + esc(n.ten) + '<span>' + esc(nhacSub(n)) + '</span></button>').join('') + '</div>' : '') +
       '<button class="dashed" data-act="h-nhac-new" data-v="' + esc(b.id || 'moi') + '">+ Tạo lời nhắc uống thuốc</button>' +
-      (b.id ? '' : '<p class="fine">Bấm nút này Miu sẽ lưu bệnh trước rồi mở phần lời nhắc.</p>') + '</div>';
+      (b.id ? '' : '<p class="fine">Bấm nút này Friday sẽ lưu bệnh trước rồi mở phần lời nhắc.</p>') + '</div>';
     h += '<p class="err" id="fErr" role="alert"></p><div class="actions"><button class="primary" data-act="h-benh-save">' + (b.id ? 'Lưu' : 'Thêm bệnh') + '</button>' +
       '<button data-act="h-back" data-v="benh">Quay lại</button>' + (b.id ? '<button class="danger" data-act="h-benh-del">Xóa…</button>' : '') + '</div>';
     if (showDel) h += '<div class="delbox"><p>Xóa ' + esc(b.ten) + ' cùng ảnh đính kèm?' + (nhac.length ? ' ' + nhac.length + ' lời nhắc của bệnh này vẫn được giữ.' : '') + '</p>' +
@@ -272,7 +272,7 @@
   }
   function drawNhacList() {
     let h = '';
-    if (!H.nhac.length) h += '<p class="fine">Lời nhắc hiện trên lịch mỗi ngày để tick, và Miu báo khi tới giờ lúc app đang mở.</p>';
+    if (!H.nhac.length) h += '<p class="fine">Lời nhắc hiện trên lịch mỗi ngày để tick, và Friday báo khi tới giờ lúc app đang mở.</p>';
     else h += '<div class="callist">' + H.nhac.map(n => '<div class="calrow hnrow' + (n.tat ? ' off' : '') + '"><span class="hico" aria-hidden="true">' + ico(n) + '</span>' +
       '<div class="calname"><b>' + esc(n.ten) + '</b><span>' + esc(nhacSub(n)) + (benhTen(n.benhId) ? ' · ' + esc(benhTen(n.benhId)) : '') + '</span></div>' +
       '<button data-act="h-nhac-onoff" data-v="' + esc(n.id) + '" aria-pressed="' + !n.tat + '">' + (n.tat ? 'Bật' : 'Tắt') + '</button>' +
@@ -317,7 +317,7 @@
     if (H.benh.length) h += '<label>Gắn với bệnh (không bắt buộc)<select id="hnBenh"><option value="">Không gắn</option>' +
       H.benh.map(b => '<option value="' + esc(b.id) + '"' + (b.id === n.benhId ? ' selected' : '') + '>' + esc(b.ten) + '</option>').join('') + '</select></label>';
     h += '<label>Ghi chú ngắn<input type="text" id="hnGhi" maxlength="100" value="' + esc(n.ghiChu) + '" placeholder="' + (n.loai === 'thuoc' ? 'Sau ăn 30 phút, theo đơn' : 'Mang giày chạy, khởi động kỹ') + '"></label>';
-    if (n.loai === 'thuoc') h += '<p class="fine">Giờ và liều thuốc nhập đúng theo đơn bác sĩ. Miu chỉ nhắc, không tự đổi thuốc hay liều.</p>';
+    if (n.loai === 'thuoc') h += '<p class="fine">Giờ và liều thuốc nhập đúng theo đơn bác sĩ. Friday chỉ nhắc, không tự đổi thuốc hay liều.</p>';
     h += '<p class="err" id="fErr" role="alert"></p><div class="actions"><button class="primary" data-act="h-nhac-save">' + (n.id ? 'Lưu lời nhắc' : 'Thêm lời nhắc') + '</button>' +
       '<button data-act="h-back" data-v="' + n.back + '">Quay lại</button>' + (n.id ? '<button class="danger" data-act="h-nhac-del">Xóa…</button>' : '') + '</div>';
     if (showDel) h += '<div class="delbox"><p>Xóa lời nhắc ' + esc(n.ten) + '? Lịch sử tick cũ cũng được dọn đi.</p><button class="danger" data-act="h-nhac-del-ok">Xóa hẳn</button></div>';

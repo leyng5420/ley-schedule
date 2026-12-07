@@ -31,10 +31,10 @@
   function tips(w) {
     const ten = B.state.settings.ten || 'Ley';
     const out = [];
-    if (isRainy(w)) out.push('Khả năng mưa ' + w.rain + '%, nhớ mang theo ô');
-    if (w.uv >= 6) out.push('UV cao (' + Math.round(w.uv) + '), nhớ bôi kem chống nắng');
-    if (w.max >= 35) out.push('Trời nóng, nhớ uống đủ nước');
-    if (!out.length) out.push('Thời tiết dễ chịu, chúc ' + ten + ' một ngày vui');
+    if (isRainy(w)) out.push('Khả năng mưa ' + w.rain + '%. Đề xuất: mang theo ô');
+    if (w.uv >= 6) out.push('UV cao (' + Math.round(w.uv) + '). Đề xuất: dùng kem chống nắng');
+    if (w.max >= 35) out.push('Nhiệt độ cao. Đề xuất: bổ sung đủ nước');
+    if (!out.length) out.push('Điều kiện thời tiết ổn định. Chúc ' + ten + ' làm việc hiệu quả');
     return out;
   }
 
@@ -80,7 +80,7 @@
 
   function cardHtml(w, loading) {
     const esc = B.u.esc;
-    if (loading && !w) return '<section class="wx wx-quiet" aria-live="polite">Miu đang xem trời…</section>';
+    if (loading && !w) return '<section class="wx wx-quiet" aria-live="polite">Friday đang quét dữ liệu thời tiết…</section>';
     if (!w) return '<section class="wx wx-quiet">Chưa tải được thời tiết. <button class="linkbtn" data-wx="retry">Thử lại</button></section>';
     const d = describe(w.code, w.isDay);
     const t = new Date(w.at);

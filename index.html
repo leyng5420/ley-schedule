@@ -15,6 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="preload" href="manrope.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-view="ngay">
@@ -63,9 +64,9 @@
     <div class="miu-bub" role="status" aria-live="polite">
       <p id="miuText"></p>
       <div id="miuActs" class="miu-acts" hidden></div>
-      <button id="miuShoo" hidden>Con mèo này cút đi</button>
+      <button id="miuShoo" hidden>Tạm tắt Friday 2 giờ</button>
     </div>
-    <button id="miuCat" class="miu-cat" aria-label="Miu. Chạm để trả lời"></button>
+    <button id="miuCat" class="miu-cat" aria-label="Friday, robot trợ lý. Chạm để trả lời"></button>
   </div>
 
   <dialog id="dlg" class="sheet" aria-labelledby="dlgTitle"><div class="sheet-body" id="dlgBody"></div></dialog>
@@ -77,8 +78,8 @@
       <button class="menuitem" data-menu="health">Sức khoẻ<span>Nhật ký hằng ngày, bệnh đang theo dõi, lời nhắc uống thuốc và vận động</span></button>
       <button class="menuitem" data-menu="calendars">Các lịch<span>Tạo lịch mới, đổi tên, đổi màu, kiểu tô và thứ tự ưu tiên</span></button>
       <button class="menuitem" data-menu="theme">Giao diện<span>Chế độ sáng tối, chủ đề màu, hình nền, viền thẻ</span></button>
-      <button class="menuitem" data-menu="settings">Miu và cài đặt<span>Tên gọi, tần suất Miu, câu nhắc, câu chúc, khung giờ trống</span></button>
-      <button class="menuitem" data-menu="whatsnew">Có gì mới<span>Miu giới thiệu các bản cập nhật</span></button>
+      <button class="menuitem" data-menu="settings">Friday và cài đặt<span>Tên gọi, tần suất Friday, câu nhắc, câu chúc, khung giờ trống</span></button>
+      <button class="menuitem" data-menu="whatsnew">Có gì mới<span>Friday báo cáo các bản cập nhật</span></button>
       <button class="menuitem" data-menu="import">Nhập file lịch .ics<span>Lấy lịch từ Google Calendar, lịch iPhone, Outlook hoặc file người khác gửi</span></button>
       <button class="menuitem" data-menu="ics">Tải lịch .ics<span>8 tuần tới, nhắc trước 15 phút trên lịch điện thoại</span></button>
       <button class="menuitem" data-menu="backup">Sao lưu dữ liệu<span>Lịch, tick, ghi chú, sức khoẻ, cài đặt và ảnh</span></button>
@@ -108,6 +109,7 @@
   <script src="health.js"></script>
   <script src="remind.js"></script>
   <script src="import.js"></script>
+  <script src="goilich.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

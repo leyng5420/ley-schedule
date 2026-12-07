@@ -1,4 +1,4 @@
-/* LEY DAY'S 1.0: Miu nhắc việc khi app đang mở (lịch sắp tới, lời nhắc sức khoẻ, ghi chú đến hạn) */
+/* LEY DAY'S 1.0: Friday nhắc việc khi app đang mở (lịch sắp tới, lời nhắc sức khoẻ, ghi chú đến hạn) */
 (function () {
   'use strict';
   const B = window.Bino;
@@ -26,9 +26,9 @@
       const sh = rs.shown[r.key];
       if (sh && (sh.n >= 3 || now - sh.at < 15 * MIN) && !rs.snooze[r.key]) continue;
       const extra = [B.health.benhTen(r.n.benhId), r.n.ghiChu].filter(Boolean).join(', ');
-      const text = (sh ? 'Nhắc lại nè {ten}: ' : B.health.ico(r.n) + ' {ten} ơi, ' + r.gio + ' rồi: ') + r.n.ten + (extra ? ' (' + extra + ')' : '') + '.';
+      const text = (sh ? 'Nhắc lại, {ten}: ' : B.health.ico(r.n) + ' ' + r.gio + ', đến giờ thực hiện: ') + r.n.ten + (extra ? ' (' + extra + ')' : '') + '.';
       return { key: r.key, text, ms: 60000, actions: [
-        { label: 'Xong rồi', primary: true, fn: () => { B.health.setDone(r.key, true); B.ui.render(); B.ui.toast('Giỏi lắm ' + B.state.settings.ten + '!'); } },
+        { label: 'Đã xong', primary: true, fn: () => { B.health.setDone(r.key, true); B.ui.render(); B.ui.toast('Đã ghi nhận hoàn thành, ' + B.state.settings.ten + '.'); } },
         { label: '10 phút nữa', fn: () => { const s = st(); s.snooze[r.key] = Date.now() + 10 * MIN; B.saveSettings(); } }
       ] };
     }
@@ -46,8 +46,8 @@
       const key = 'ev:' + x.id;
       if (rs.shown[key]) continue;
       const prev = B.ui.firstLine(x.ghiChu);
-      const text = 'Còn ' + left + ' phút nữa là tới ' + x.ten + ' (' + u.hm(x.s) + ') đó {ten}.' + (prev ? ' Ghi chú: ' + quote(prev) : '') + (x.anh.length && !prev ? ' Buổi này có ' + x.anh.length + ' ảnh ghi chú.' : '');
-      const acts = [{ label: 'Ok', primary: true }];
+      const text = 'Thông báo: còn ' + left + ' phút đến ' + x.ten + ' (' + u.hm(x.s) + ').' + (prev ? ' Ghi chú: ' + quote(prev) : '') + (x.anh.length && !prev ? ' Buổi này có ' + x.anh.length + ' ảnh ghi chú.' : '');
+      const acts = [{ label: 'Đã rõ', primary: true }];
       if (B.ui.findItem(x.id)) acts.push({ label: 'Xem', fn: () => B.ui.openDetails(x.id) });
       return { key, text, ms: 30000, actions: acts };
     }
@@ -63,22 +63,22 @@
       .sort((a, b) => (a.han + (a.hanGio || '99')).localeCompare(b.han + (b.hanGio || '99')));
     for (const x of list) {
       const prev = B.ui.firstLine(x.ghiChu) || (x.anh.length ? x.anh.length + ' ảnh' : '');
-      const acts = [{ label: 'Biết rồi', primary: true }];
-      if (B.ui.findItem(x.id)) acts.push({ label: 'Xem ghi chú', fn: () => B.ui.openDetails(x.id) });
+      const acts = [{ label: 'Đã rõ', primary: true }];
+      if (B.ui.findItem(x.id)) acts.push({ label: x.allDay ? 'Xem' : 'Xem ghi chú', fn: () => B.ui.openDetails(x.id) });
       if (x.han === today && x.hanGio) {
         const left = mins(x.hanGio) - nm;
         const key = 'noteT:' + x.id + ':' + x.han;
-        if (left > 0 && left <= lead && !rs.shown[key]) return { key, text: '📝 Còn ' + left + ' phút là tới hạn ghi chú của ' + x.ten + ': ' + quote(prev) + '.', ms: 45000, actions: acts };
+        if (left > 0 && left <= lead && !rs.shown[key]) return { key, text: x.allDay ? '⏱ Deadline: còn ' + left + ' phút. ' + x.ten + ' hạn lúc ' + x.hanGio + '.' : '📝 Còn ' + left + ' phút là tới hạn ghi chú của ' + x.ten + ': ' + quote(prev) + '.', ms: 45000, actions: acts };
       }
       const key = 'note:' + x.id + ':' + x.han;
       if (rs.shown[key] || h < 7 || h >= 22) continue;
       const when = x.han < today ? 'đã quá hạn từ ' + u.short(x.han) : x.han === today ? 'hạn hôm nay' + (x.hanGio ? ' lúc ' + x.hanGio : '') : 'hạn ngày mai' + (x.hanGio ? ' lúc ' + x.hanGio : '');
-      return { key, text: '📝 Ghi chú của ' + x.ten + ' ' + when + ': ' + quote(prev) + '.', ms: 45000, actions: acts };
+      return { key, text: x.allDay ? '⏱ Deadline: ' + x.ten + ' ' + when + '.' : '📝 Ghi chú của ' + x.ten + ' ' + when + ': ' + quote(prev) + '.', ms: 45000, actions: acts };
     }
     return null;
   }
 
-  // Trả về true nếu Miu đang (hoặc vừa) nhắc điều gì đó
+  // Trả về true nếu Friday đang (hoặc vừa) nhắc điều gì đó
   function tick() {
     try {
       const s = B.state && B.state.settings;
